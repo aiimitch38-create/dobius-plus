@@ -1,6 +1,7 @@
 /* eslint-disable max-lines */
 
 import React, { useEffect, useCallback, useMemo, useRef, useState, Suspense } from 'react'
+import { resolveDevEnvironmentTarget } from './tab-bar/dev-environment-target'
 import { lazyWithRetry as lazy } from '@/lib/lazy-with-retry'
 import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
@@ -223,6 +224,7 @@ function Terminal(): React.JSX.Element | null {
     [allWorktrees, folderWorkspaces]
   )
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const workspacePortScan = useAppStore((s) => s.workspacePortScan)
   const renderedActiveWorktreeId = activeWorktreeId
   const activeView = useAppStore((s) => s.activeView)
   const tabsByWorktree = useAppStore((s) => s.tabsByWorktree)
@@ -959,6 +961,25 @@ function Terminal(): React.JSX.Element | null {
       focusAddressBar: true
     })
   }, [activeWorktreeId, createBrowserTab, openNewBrowserTabInActiveWorkspace])
+
+  // Dev Environment: open whatever dev server this worktree is already running
+  // in a browser tab, so the live app sits beside the agent terminals instead
+  // of in a separate window. Nothing to start or configure — the workspace port
+  // scanner already knows what is listening, and the menu row stays hidden
+  // while nothing is.
+  const devEnvironmentTarget = useMemo(
+    () => resolveDevEnvironmentTarget(workspacePortScan?.result, activeWorktreeId),
+    [activeWorktreeId, workspacePortScan]
+  )
+  const handleNewDevEnvironmentTab = useCallback(() => {
+    if (!activeWorktreeId || !devEnvironmentTarget) {
+      return
+    }
+    createBrowserTab(activeWorktreeId, devEnvironmentTarget.url, {
+      title: translate('auto.components.Terminal.6ae21c4f70', 'Dev Environment'),
+      activate: true
+    })
+  }, [activeWorktreeId, createBrowserTab, devEnvironmentTarget])
 
   const handleOpenEntry = useCallback(async (args: TabCreateEntryArgs) => {
     await openTabBarEntry(args)
@@ -1749,6 +1770,9 @@ function Terminal(): React.JSX.Element | null {
             onNewTerminalTab={() => handleNewTab()}
             onNewTerminalWithShell={handleNewTab}
             onNewBrowserTab={handleNewBrowserTab}
+            onNewDevEnvironmentTab={
+              devEnvironmentTarget ? handleNewDevEnvironmentTab : undefined
+            }
             onNewSimulatorTab={mobileEmulatorEnabled ? handleNewSimulatorTab : undefined}
             onOpenEntry={handleOpenEntry}
             onNewFileTab={handleNewFile}

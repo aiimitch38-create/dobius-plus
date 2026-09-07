@@ -14,6 +14,7 @@ afterEach(() => {
 describe('tab create menu options', () => {
   const defaultOptions = buildTabCreateMenuOptions({
     terminalOnly: false,
+    hasDevEnvironment: true,
     hasNewBrowser: true,
     hasNewMarkdown: true,
     hasOpenMarkdown: true,
@@ -32,6 +33,7 @@ describe('tab create menu options', () => {
   it('matches go-to simulator when the workspace already has one', () => {
     const options = buildTabCreateMenuOptions({
       terminalOnly: false,
+      hasDevEnvironment: true,
       hasNewBrowser: true,
       hasNewMarkdown: true,
       hasOpenMarkdown: false,
@@ -42,6 +44,25 @@ describe('tab create menu options', () => {
     expect(
       findMatchingTabCreateMenuOptions('simulator', options).map((option) => option.kind)
     ).toEqual(['go-to-simulator'])
+  })
+
+  it('matches the dev environment action and hides it without a dev server', () => {
+    expect(
+      findMatchingTabCreateMenuOptions('dev environment', defaultOptions).map(
+        (option) => option.kind
+      )
+    ).toEqual(['new-dev-environment'])
+
+    const withoutDevServer = buildTabCreateMenuOptions({
+      terminalOnly: false,
+      hasDevEnvironment: false,
+      hasNewBrowser: true,
+      hasNewMarkdown: true,
+      hasOpenMarkdown: true,
+      hasSimulator: true,
+      simulatorIsGoTo: false
+    })
+    expect(withoutDevServer.some((option) => option.kind === 'new-dev-environment')).toBe(false)
   })
 
   it('matches terminal and browser quick actions', () => {
@@ -56,6 +77,7 @@ describe('tab create menu options', () => {
   it('preserves default Windows shell order for tied terminal matches', () => {
     const options = buildTabCreateMenuOptions({
       terminalOnly: false,
+      hasDevEnvironment: false,
       hasNewBrowser: false,
       hasNewMarkdown: false,
       hasOpenMarkdown: false,

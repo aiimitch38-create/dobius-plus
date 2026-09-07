@@ -1712,7 +1712,9 @@
         "searchIssues": "Search issues",
         "useIssueNumber": "Use issue #{{value0}}",
         "noMatchingIssuesLoaded": "No matching issues loaded.",
-        "editReviewersWithCurrent": "Edit reviewers: {{value0}}"
+        "editReviewersWithCurrent": "Edit reviewers: {{value0}}",
+        "surfaceTasks": "Tasks",
+        "surfaceBoard": "Board"
       },
       "Terminal": {
         "73768427cf": "Close",
@@ -1730,7 +1732,8 @@
         "61ed600d29": "\"{{value0}}\" has unsaved changes. Do you want to save before closing?",
         "cdc9ac4b2d": "editor",
         "e57db40c11": "Could not build launch command for {{value0}}.",
-        "5b2c1a9e44": "No agent CLI detected — install one or pick a default agent in Settings."
+        "5b2c1a9e44": "No agent CLI detected — install one or pick a default agent in Settings.",
+        "6ae21c4f70": "Dev Environment"
       },
       "TerminalSearch": {
         "db234b7519": "Close",
@@ -2768,7 +2771,12 @@
                   "1baeb07c17": "ios simulator",
                   "8a580f88cf": "iphone",
                   "7ecdc5ef08": "ipad",
-                  "14965cc123": "mobile"
+                  "14965cc123": "mobile",
+                  "7b1f0c9e42": "New Dev Environment",
+                  "0a5c4d1b83": "dev environment",
+                  "3e9a72f5c1": "dev",
+                  "9c2b1a7e64": "dev server",
+                  "5d8f3b0a27": "live preview"
                 }
               }
             }
@@ -6184,7 +6192,9 @@
           "custom-description": "Advertise an address another device can reach — a LAN or Tailscale host, or a full ws(s):// URL.",
           "custom-hint": "Enter a host, host:port, or a ws(s):// URL.",
           "custom-cancel": "Cancel",
-          "custom-use": "Use address"
+          "custom-use": "Use address",
+          "qr-alt": "QR code to open this Dobius+ server in a browser",
+          "qr-hint": "Scan with your phone camera to open the web view — no app install needed."
         },
         "Settings": {
           "3bf149e873": "Project Settings > {{value0}}",
@@ -6261,7 +6271,9 @@
           "dev": "Dev Tools",
           "devDescription": "Dev-only tools for exercising UI states.",
           "automationTitle": "Automation",
-          "automationDescription": "Configure Asana automation inputs for later task and auto-mode phases."
+          "automationDescription": "Configure Asana automation inputs for later task and auto-mode phases.",
+          "openrouterKey": "OpenRouter API key",
+          "openrouterHint": "Lets an OpenRouter harness run. Stored encrypted on this machine."
         },
         "SettingsFormControls": {
           "42a4d15a30": "No matching fonts.",
@@ -8894,6 +8906,23 @@
         "VoiceConductor": {
           "title": "Voice Conductor",
           "description": "Run a background Opus session that routes voice commands and dispatched work to the right terminal."
+        },
+        "HarnessCatalogSection": {
+          "title": "Harness Catalog",
+          "description": "External agent CLIs you can launch and DM like built-in agents. Each one gets its own Communications identity.",
+          "empty": "No harnesses yet. Add an ACP-speaking CLI below.",
+          "promptPlaceholder": "Prompt sent to a harness when you press play",
+          "addTitle": "Add harness",
+          "argsPlaceholder": "Arguments, space separated (acp)",
+          "save": "Save harness"
+        },
+        "ProviderKeySection": {
+          "saved": "Saved — paste a new key to replace it",
+          "placeholder": "Paste your API key",
+          "save": "Save",
+          "remove": "Remove",
+          "configured": "A key is stored, encrypted on this machine. It is never shown again.",
+          "missing": "No key stored yet. This provider will fail to launch until one is added."
         }
       },
       "right": {
@@ -10477,7 +10506,14 @@
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "Show floating workspace",
             "5785dd9148": "Minimize floating workspace",
-            "bfe7809a70": "{{value0}} floating workspace ({{value1}})"
+            "bfe7809a70": "{{value0}} floating workspace ({{value1}})",
+            "dock-no-terminal": "Could not start the chat.",
+            "dock-ready": "Ready",
+            "dock-talk": "Talk to Dobius",
+            "dock-name": "Dobius",
+            "dock-voice": "Toggle dictation",
+            "dock-voice-label": "Voice",
+            "dock-chat-label": "Chat"
           },
           "FloatingTerminalWindowControls": {
             "2f6054342c": "Minimize",
@@ -12562,6 +12598,11 @@
           "categoryPlaceholder": "Category",
           "removeTag": "Remove tag",
           "addTagPlaceholder": "Add tag…"
+        }
+      },
+      "agents-hub": {
+        "AgentsHubSubNav": {
+          "subnav": "Agent surfaces"
         }
       }
     },

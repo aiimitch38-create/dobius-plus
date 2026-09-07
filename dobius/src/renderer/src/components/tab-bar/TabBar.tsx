@@ -118,6 +118,9 @@ type TabBarProps = {
   /** On Windows, opens a new terminal with a specific shell instead of the default. */
   onNewTerminalWithShell?: (shell: string) => void
   onNewBrowserTab: () => void
+  /** Opens the worktree's running dev server in a browser tab. Omitted when no
+   *  dev server is listening, which is what hides the menu row. */
+  onNewDevEnvironmentTab?: () => void
   onNewSimulatorTab?: () => void
   onOpenEntry?: (args: TabCreateEntryArgs) => Promise<void>
   terminalOnly?: boolean
@@ -243,6 +246,7 @@ function TabBarInner({
   onNewTerminalTab,
   onNewTerminalWithShell,
   onNewBrowserTab,
+  onNewDevEnvironmentTab,
   onNewSimulatorTab,
   onOpenEntry,
   terminalOnly = false,
@@ -575,6 +579,7 @@ function TabBarInner({
       buildTabCreateMenuOptions({
         terminalOnly,
         windowsShellEntries,
+        hasDevEnvironment: !terminalOnly && Boolean(onNewDevEnvironmentTab),
         hasNewBrowser: !terminalOnly,
         hasNewMarkdown: !terminalOnly && Boolean(onNewFileTab),
         hasOpenMarkdown: !terminalOnly && Boolean(onOpenFileTab),
@@ -583,6 +588,7 @@ function TabBarInner({
       }),
     [
       mobileEmulatorEnabled,
+      onNewDevEnvironmentTab,
       onNewFileTab,
       onNewSimulatorTab,
       onOpenFileTab,
@@ -612,6 +618,9 @@ function TabBarInner({
         break
       case 'new-browser':
         onNewBrowserTab()
+        break
+      case 'new-dev-environment':
+        onNewDevEnvironmentTab?.()
         break
       case 'new-markdown':
         onNewFileTab?.()

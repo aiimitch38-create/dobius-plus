@@ -6,6 +6,7 @@ import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard
 export type TabCreateMenuOptionKind =
   | 'go-to-simulator'
   | 'new-browser'
+  | 'new-dev-environment'
   | 'new-markdown'
   | 'new-simulator'
   | 'new-terminal'
@@ -21,6 +22,7 @@ export type TabCreateMenuOption = {
 }
 
 export type TabCreateMenuOptionsContext = {
+  hasDevEnvironment: boolean
   hasNewBrowser: boolean
   hasNewMarkdown: boolean
   hasOpenMarkdown: boolean
@@ -109,6 +111,25 @@ export function buildTabCreateMenuOptions(
         translate('auto.components.tab.bar.tab.create.menu.options.4f2a91e15b', 'browser'),
         translate('auto.components.tab.bar.tab.create.menu.options.6d0e6a4b7a', 'new browser'),
         translate('auto.components.tab.bar.tab.create.menu.options.c87ad57785', 'browser tab'),
+        translate('auto.components.tab.bar.tab.create.menu.options.cce7ef1d2c', 'web')
+      ]
+    })
+  }
+
+  if (context.hasDevEnvironment) {
+    const label = translate(
+      'auto.components.tab.bar.tab.create.menu.options.7b1f0c9e42',
+      'New Dev Environment'
+    )
+    options.push({
+      id: 'new-dev-environment',
+      kind: 'new-dev-environment',
+      label,
+      keywords: [
+        translate('auto.components.tab.bar.tab.create.menu.options.0a5c4d1b83', 'dev environment'),
+        translate('auto.components.tab.bar.tab.create.menu.options.3e9a72f5c1', 'dev'),
+        translate('auto.components.tab.bar.tab.create.menu.options.9c2b1a7e64', 'dev server'),
+        translate('auto.components.tab.bar.tab.create.menu.options.5d8f3b0a27', 'live preview'),
         translate('auto.components.tab.bar.tab.create.menu.options.cce7ef1d2c', 'web')
       ]
     })
