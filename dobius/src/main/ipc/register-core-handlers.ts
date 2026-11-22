@@ -76,6 +76,7 @@ import { registerCodexAccountHandlers } from './codex-accounts'
 import { registerAgentHookHandlers } from './agent-hooks'
 import { registerAgentTrustHandlers } from './agent-trust'
 import { registerVertexTaskHandlers } from './vertex-tasks'
+import { registerBugReportHandlers } from './bug-report'
 import { wireBugAutoFix } from '../vertex/bug-autofix-wiring'
 import { registerProjectFilesHandlers } from './project-files'
 import { registerClaudeAccountHandlers } from './claude-accounts'
@@ -175,6 +176,7 @@ export function registerCoreHandlers(
   registerAgentHookHandlers(runtime)
   registerAgentTrustHandlers()
   registerVertexTaskHandlers()
+  registerBugReportHandlers()
   registerClaudeAccountHandlers(claudeAccounts)
   registerMiniMaxCredentialsHandlers(rateLimits)
   registerRateLimitHandlers(rateLimits)

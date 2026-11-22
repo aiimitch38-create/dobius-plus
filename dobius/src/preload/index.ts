@@ -280,6 +280,10 @@ import type {
   VertexTaskPatch,
   VertexTaskStatus
 } from '../shared/vertex-task-types'
+import type {
+  BugReportCaptureRect,
+  BugReportCaptureResult
+} from '../shared/bug-report-capture-types'
 
 type NativeFileDropCallback = (data: NativeFileDropPayload) => void
 
@@ -2160,6 +2164,10 @@ const api = {
     readAttachment: (taskId: string, attachmentId: string): Promise<string | null> =>
       ipcRenderer.invoke('vertexTasks:readAttachment', { taskId, attachmentId }),
     captureWindow: (): Promise<string | null> => ipcRenderer.invoke('vertexTasks:captureWindow')
+  },
+  bugReport: {
+    capture: (rect: BugReportCaptureRect): Promise<BugReportCaptureResult | null> =>
+      ipcRenderer.invoke('bugReport:capture', { rect })
   },
   agentTrust: {
     markTrusted: (args: {
@@ -4668,7 +4676,8 @@ const api = {
     adamThreadGet: (): Promise<AdamThreadRow[]> => ipcRenderer.invoke('jarvis:adamThreadGet'),
     adamThreadAppend: (row: AdamThreadRow): Promise<{ ok: boolean; error?: 'not-saved' }> =>
       ipcRenderer.invoke('jarvis:adamThreadAppend', row),
-    adamThreadClear: (): Promise<{ ok: boolean; error?: 'not-saved' }> => ipcRenderer.invoke('jarvis:adamThreadClear'),
+    adamThreadClear: (): Promise<{ ok: boolean; error?: 'not-saved' }> =>
+      ipcRenderer.invoke('jarvis:adamThreadClear'),
     onAdamThread: (callback: (rows: AdamThreadRow[]) => void): (() => void) => {
       const listener = (_event: Electron.IpcRendererEvent, rows: AdamThreadRow[]): void =>
         callback(rows)

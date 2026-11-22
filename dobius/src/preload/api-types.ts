@@ -445,6 +445,10 @@ import type {
   VertexTaskStatus
 } from '../shared/vertex-task-types'
 import type {
+  BugReportCaptureRect,
+  BugReportCaptureResult
+} from '../shared/bug-report-capture-types'
+import type {
   SshConnectionState,
   SshTarget,
   PortForwardEntry,
@@ -2295,6 +2299,10 @@ export type PreloadApi = {
     readAttachment: (taskId: string, attachmentId: string) => Promise<string | null>
     /** PNG (base64) of this window's current frame. */
     captureWindow: () => Promise<string | null>
+  }
+  bugReport: {
+    /** Crop of the picked element plus main's redacted log tail; null when refused. */
+    capture: (rect: BugReportCaptureRect) => Promise<BugReportCaptureResult | null>
   }
   agentTrust: {
     markTrusted: (args: {

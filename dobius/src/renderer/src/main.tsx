@@ -12,6 +12,7 @@ import {
   installRendererCrashDiagnostics,
   recordRendererCrashBreadcrumb
 } from './lib/crash-diagnostics'
+import { installConsoleErrorCapture } from './lib/renderer-console-error-buffer'
 import { applyDocumentTheme } from './lib/document-theme'
 import { shouldEnableReactGrab } from './lib/react-grab-dev-gate'
 import { I18nProvider } from './i18n/I18nProvider'
@@ -23,6 +24,8 @@ import { SelfEditView } from './components/jarvis/SelfEditView'
 
 recordRendererCrashBreadcrumb('renderer_bootstrap_started', { dev: import.meta.env.DEV })
 installRendererCrashDiagnostics()
+// Why at boot: a bug report shows the errors that came before the hotkey.
+installConsoleErrorCapture()
 
 if (
   import.meta.env.DEV &&

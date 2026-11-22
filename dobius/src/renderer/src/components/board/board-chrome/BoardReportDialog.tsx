@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
+import { describeAppView } from '@/lib/bug-report-element-context'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
 import { useActiveWorktree } from '@/store/selectors'
@@ -77,6 +78,8 @@ export function BoardReportDialog({
   const titleRef = useRef<HTMLInputElement>(null)
   const activeWorktree = useActiveWorktree()
   const studio = useAppStore((s) => s.boardStudio)
+  // Why: the dialog also opens from the status bar and the pick hotkey.
+  const activeView = useAppStore((s) => s.activeView)
 
   const canSubmit = title.trim().length > 0 && !isSubmitting && !capturing
 
@@ -177,7 +180,7 @@ export function BoardReportDialog({
         details: [details.trim(), context].filter(Boolean).join('\n\n'),
         context: {
           appVersion,
-          view: studio ? `Board / ${studio}` : 'Board',
+          view: describeAppView(activeView, studio),
           worktreeName: activeWorktree?.displayName ?? null
         }
       })
