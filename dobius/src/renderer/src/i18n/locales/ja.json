@@ -13440,7 +13440,8 @@
       "attachSizeError": "{{name}} is larger than {{mb}} MB.",
       "attachCountError": "A card holds at most {{max}} images.",
       "attachFailed": "{{failed}} of {{total}} images could not be attached. The card was still created.",
-      "captureFailed": "Could not capture the app window."
+      "captureFailed": "Could not capture the app window.",
+      "statusBarLabel": "問題を報告"
     },
     "sideApps": {
       "railLabel": "Side apps",

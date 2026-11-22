@@ -55,6 +55,7 @@ import {
 } from './components/app-shell/AppTitlebarChrome'
 import { AppWorkspaceShell } from './components/app-shell/AppWorkspaceShell'
 import { AppRootOverlays } from './components/app-shell/AppRootOverlays'
+import { ReportProblemHost } from './components/bug-report/ReportProblemHost'
 import { shouldMountVoiceCoordinator } from './components/dictation/voice-orb-state'
 import { shouldMountUpdateCardForStatus } from '@/lib/should-mount-update-card'
 import { useGlobalKeyboardShortcuts } from './hooks/useGlobalKeyboardShortcuts'
@@ -521,6 +522,7 @@ function App(): React.JSX.Element {
             {/* Why gated: the one-time What's new popup waits for the session
             to restore and stays out of the way of first-run onboarding. */}
             <WhatsNewDialog enabled={workspaceSessionReady && !shouldRenderOnboarding} />
+            <ReportProblemHost />
             {/* Why: the Board/Home layers sit over the Classic shell; an opaque
             Board-colored cover (not null) fills their Suspense gap and the
             startup window before the session hydrates, so Classic never paints. */}
