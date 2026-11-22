@@ -13441,7 +13441,10 @@
       "attachCountError": "A card holds at most {{max}} images.",
       "attachFailed": "{{failed}} of {{total}} images could not be attached. The card was still created.",
       "captureFailed": "Could not capture the app window.",
-      "statusBarLabel": "문제 신고"
+      "statusBarLabel": "문제 신고",
+      "pickHint": "문제가 있는 곳을 클릭하세요. 취소하려면 Esc를 누르세요.",
+      "pickedTitle": "\"{{name}}\" 문제",
+      "contextSummary": "앱에서 수집한 세부 정보"
     },
     "sideApps": {
       "railLabel": "Side apps",

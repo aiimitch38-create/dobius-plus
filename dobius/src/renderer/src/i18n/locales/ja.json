@@ -13441,7 +13441,10 @@
       "attachCountError": "A card holds at most {{max}} images.",
       "attachFailed": "{{failed}} of {{total}} images could not be attached. The card was still created.",
       "captureFailed": "Could not capture the app window.",
-      "statusBarLabel": "問題を報告"
+      "statusBarLabel": "問題を報告",
+      "pickHint": "壊れている箇所をクリックしてください。Esc でキャンセルします。",
+      "pickedTitle": "「{{name}}」の問題",
+      "contextSummary": "アプリから取得した詳細"
     },
     "sideApps": {
       "railLabel": "Side apps",

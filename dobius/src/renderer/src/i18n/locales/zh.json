@@ -13441,7 +13441,10 @@
       "attachCountError": "A card holds at most {{max}} images.",
       "attachFailed": "{{failed}} of {{total}} images could not be attached. The card was still created.",
       "captureFailed": "Could not capture the app window.",
-      "statusBarLabel": "报告问题"
+      "statusBarLabel": "报告问题",
+      "pickHint": "点击出问题的地方。按 Esc 取消。",
+      "pickedTitle": "“{{name}}”出现问题",
+      "contextSummary": "从应用中捕获的详细信息"
     },
     "sideApps": {
       "railLabel": "Side apps",

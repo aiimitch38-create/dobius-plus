@@ -1,5 +1,4 @@
 import React, { useRef, useState } from 'react'
-import { Camera, ImagePlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -24,77 +23,58 @@ import {
 import {
   isVertexTaskAttachmentMime,
   VERTEX_TASK_ATTACHMENT_MAX_BYTES,
-  VERTEX_TASK_ATTACHMENTS_MAX,
-  type VertexTaskAttachmentMime
+  VERTEX_TASK_ATTACHMENTS_MAX
 } from '../../../../../shared/vertex-task-types'
 import { BOARD_FLOATING_PANEL_CLASS } from './board-surface-classes'
+import { BoardReportAttachments } from './BoardReportAttachments'
+import {
+  attachCountError,
+  attachSizeError,
+  base64ByteLength,
+  CAPTURE_HIDE_MS,
+  FIELD_CLASS,
+  nextPendingImageKey,
+  pendingPng,
+  readAppVersion,
+  readFileAsBase64,
+  uploadImages,
+  type PendingImage
+} from './board-report-dialog-model'
+
+/** What a picked element hands the dialog: a starting title, the captured
+ *  evidence (already redacted) and its cropped screenshot. */
+export type BoardReportPrefill = {
+  title: string
+  context: string
+  images: PendingImage[]
+}
 
 export type BoardReportDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Hands off to the app-wide "Send Feedback" dialog (the Dobius team, not the Kanban). */
   onSendFeedbackInstead: () => void
+  /** Read once on mount; the host remounts the dialog (key) for a new pick. */
+  prefill?: BoardReportPrefill
 }
-
-/** An image waiting in the dialog; uploaded only after the card exists. */
-type PendingImage = {
-  key: string
-  name: string
-  mime: VertexTaskAttachmentMime
-  bytes: number
-  dataBase64: string
-}
-
-const FIELD_CLASS =
-  'w-full rounded-[10px] border border-[var(--board-panel-border)] bg-[var(--board-panel-2)] px-3 py-2 text-[13px] text-[var(--board-text)] outline-none placeholder:text-[var(--board-text-muted)] focus-visible:border-[var(--board-accent)]'
-
-const SMALL_BUTTON_CLASS =
-  'flex h-8 items-center gap-1.5 rounded-[8px] border border-[var(--board-panel-border)] bg-[var(--board-panel-2)] px-2.5 text-xs font-medium text-[var(--board-text)] hover:border-[var(--board-accent)] disabled:opacity-50'
-
-const MAX_MB = Math.round(VERTEX_TASK_ATTACHMENT_MAX_BYTES / (1024 * 1024))
-// Why: Radix animates the close for 200ms; the shot must wait for the dialog
-// and its overlay to be gone, not just unmounted in React.
-const CAPTURE_HIDE_MS = 250
-
-async function readAppVersion(): Promise<string> {
-  try {
-    return await window.api.updater.getVersion()
-  } catch (err) {
-    console.error('Failed to read app version for report:', err)
-    return 'unknown'
-  }
-}
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onerror = () => reject(reader.error ?? new Error('read failed'))
-    reader.onload = () => {
-      const result = typeof reader.result === 'string' ? reader.result : ''
-      resolve(result.slice(result.indexOf(',') + 1))
-    }
-    reader.readAsDataURL(file)
-  })
-}
-
-let imageKeyCounter = 0
 
 export function BoardReportDialog({
   open,
   onOpenChange,
-  onSendFeedbackInstead
+  onSendFeedbackInstead,
+  prefill
 }: BoardReportDialogProps): React.JSX.Element {
   const [kind, setKind] = useState<AppFeedbackKind>('bug')
-  const [title, setTitle] = useState('')
+  const [title, setTitle] = useState(prefill?.title ?? '')
   const [details, setDetails] = useState('')
-  const [images, setImages] = useState<PendingImage[]>([])
+  const [images, setImages] = useState<PendingImage[]>(prefill?.images ?? [])
+  const [context, setContext] = useState(prefill?.context ?? '')
   const [imageError, setImageError] = useState<string | null>(null)
   const [capturing, setCapturing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const mountedRef = useMountedRef()
   const titleRef = useRef<HTMLInputElement>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const activeWorktree = useActiveWorktree()
   const studio = useAppStore((s) => s.boardStudio)
 
@@ -105,9 +85,7 @@ export function BoardReportDialog({
     let message: string | null = null
     for (const file of files) {
       if (images.length + next.length >= VERTEX_TASK_ATTACHMENTS_MAX) {
-        message = translate('board.report.attachCountError', 'A card holds at most {{max}} images.', {
-          max: VERTEX_TASK_ATTACHMENTS_MAX
-        })
+        message = attachCountError(VERTEX_TASK_ATTACHMENTS_MAX)
         break
       }
       if (!isVertexTaskAttachmentMime(file.type)) {
@@ -118,15 +96,12 @@ export function BoardReportDialog({
         continue
       }
       if (file.size > VERTEX_TASK_ATTACHMENT_MAX_BYTES) {
-        message = translate('board.report.attachSizeError', '{{name}} is larger than {{mb}} MB.', {
-          name: file.name,
-          mb: MAX_MB
-        })
+        message = attachSizeError(file.name)
         continue
       }
       try {
         next.push({
-          key: `img-${++imageKeyCounter}`,
+          key: nextPendingImageKey(),
           name: file.name || `image.${file.type.split('/')[1]}`,
           mime: file.type,
           bytes: file.size,
@@ -151,11 +126,7 @@ export function BoardReportDialog({
 
   const captureWindow = async (): Promise<void> => {
     if (images.length >= VERTEX_TASK_ATTACHMENTS_MAX) {
-      setImageError(
-        translate('board.report.attachCountError', 'A card holds at most {{max}} images.', {
-          max: VERTEX_TASK_ATTACHMENTS_MAX
-        })
-      )
+      setImageError(attachCountError(VERTEX_TASK_ATTACHMENTS_MAX))
       return
     }
     setCapturing(true)
@@ -167,36 +138,21 @@ export function BoardReportDialog({
         return
       }
       if (!dataBase64) {
-        setImageError(
-          translate('board.report.captureFailed', 'Could not capture the app window.')
-        )
+        setImageError(translate('board.report.captureFailed', 'Could not capture the app window.'))
         return
       }
-      if (Math.floor((dataBase64.length * 3) / 4) > VERTEX_TASK_ATTACHMENT_MAX_BYTES) {
-        setImageError(
-          translate('board.report.attachSizeError', '{{name}} is larger than {{mb}} MB.', {
-            name: 'App window capture',
-            mb: MAX_MB
-          })
-        )
+      if (base64ByteLength(dataBase64) > VERTEX_TASK_ATTACHMENT_MAX_BYTES) {
+        setImageError(attachSizeError('App window capture'))
         return
       }
       setImages((current) => [
         ...current,
-        {
-          key: `img-${++imageKeyCounter}`,
-          name: `app-window-${current.length + 1}.png`,
-          mime: 'image/png',
-          bytes: Math.floor((dataBase64.length * 3) / 4),
-          dataBase64
-        }
+        pendingPng(`app-window-${current.length + 1}.png`, dataBase64)
       ])
     } catch (err) {
       console.error('Failed to capture app window:', err)
       if (mountedRef.current) {
-        setImageError(
-          translate('board.report.captureFailed', 'Could not capture the app window.')
-        )
+        setImageError(translate('board.report.captureFailed', 'Could not capture the app window.'))
       }
     } finally {
       if (mountedRef.current) {
@@ -216,7 +172,9 @@ export function BoardReportDialog({
       const input = buildAppFeedbackTaskInput({
         kind,
         title,
-        details,
+        // Why note first: the builder caps the body, so the operator's words
+        // survive and the captured evidence is what gets cut.
+        details: [details.trim(), context].filter(Boolean).join('\n\n'),
         context: {
           appVersion,
           view: studio ? `Board / ${studio}` : 'Board',
@@ -236,7 +194,9 @@ export function BoardReportDialog({
           description: `${created.description}\n\n${lines}`
         })
         if (!updated) {
-          console.warn('Report card created, but its screenshot paths could not be added to the description')
+          console.warn(
+            'Report card created, but its screenshot paths could not be added to the description'
+          )
         }
       }
       if (!mountedRef.current) {
@@ -260,6 +220,7 @@ export function BoardReportDialog({
       setTitle('')
       setDetails('')
       setImages([])
+      setContext('')
       setImageError(null)
       setKind('bug')
       onOpenChange(false)
@@ -387,85 +348,26 @@ export function BoardReportDialog({
           />
         </label>
 
-        <div
-          role="group"
-          aria-label={translate('board.report.attachmentsLabel', 'Screenshots (optional)')}
-          className="flex flex-col gap-2 text-xs font-medium text-[var(--board-text)]"
-        >
-          <span>{translate('board.report.attachmentsLabel', 'Screenshots (optional)')}</span>
-          {images.length ? (
-            <ul className="grid grid-cols-4 gap-2">
-              {images.map((image) => (
-                <li key={image.key} className="relative">
-                  <img
-                    src={`data:${image.mime};base64,${image.dataBase64}`}
-                    alt={image.name}
-                    title={image.name}
-                    className="aspect-video w-full rounded-[8px] border border-[var(--board-panel-border)] object-cover object-top"
-                  />
-                  <button
-                    type="button"
-                    aria-label={translate('board.report.removeImage', 'Remove {{name}}', {
-                      name: image.name
-                    })}
-                    onClick={() =>
-                      setImages((current) => current.filter((item) => item.key !== image.key))
-                    }
-                    className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border border-[var(--board-panel-border)] bg-[var(--board-panel)] text-[var(--board-text-muted)] hover:text-[var(--board-text)]"
-                  >
-                    <X className="size-3" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className={SMALL_BUTTON_CLASS}
-              disabled={isSubmitting || capturing}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <ImagePlus className="size-3.5" />
-              {translate('board.report.addImage', 'Add image…')}
-            </button>
-            <button
-              type="button"
-              className={SMALL_BUTTON_CLASS}
-              disabled={isSubmitting || capturing}
-              onClick={() => void captureWindow()}
-            >
-              <Camera className="size-3.5" />
-              {capturing
-                ? translate('board.report.capturing', 'Capturing…')
-                : translate('board.report.captureWindow', 'Capture app window')}
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              multiple
-              className="hidden"
-              onChange={(event) => {
-                const files = Array.from(event.target.files ?? [])
-                event.target.value = ''
-                void addFiles(files)
-              }}
-            />
-          </div>
-          <p className="text-[11px] font-normal text-[var(--board-text-muted)]">
-            {translate(
-              'board.report.attachHint',
-              'Paste, drop or add up to {{max}} images. PNG, JPG, WebP or GIF, {{mb}} MB each.',
-              { max: VERTEX_TASK_ATTACHMENTS_MAX, mb: MAX_MB }
-            )}
-          </p>
-          {imageError ? (
-            <p role="alert" className="text-[11px] font-normal text-[var(--board-danger-text)]">
-              {imageError}
-            </p>
-          ) : null}
-        </div>
+        <BoardReportAttachments
+          images={images}
+          imageError={imageError}
+          disabled={isSubmitting || capturing}
+          capturing={capturing}
+          onRemove={(key) => setImages((current) => current.filter((item) => item.key !== key))}
+          onFiles={(files) => void addFiles(files)}
+          onCaptureWindow={() => void captureWindow()}
+        />
+
+        {context ? (
+          <details className="text-xs text-[var(--board-text-muted)]">
+            <summary className="cursor-pointer font-medium text-[var(--board-text)]">
+              {translate('board.report.contextSummary', 'Details captured from the app')}
+            </summary>
+            <pre className="mt-2 max-h-40 overflow-auto rounded-[8px] bg-[var(--board-panel-2)] p-2 text-[11px] whitespace-pre-wrap">
+              {context}
+            </pre>
+          </details>
+        ) : null}
 
         {error ? (
           <p role="alert" className="text-xs text-[var(--board-danger-text)]">
@@ -479,7 +381,10 @@ export function BoardReportDialog({
             onClick={onSendFeedbackInstead}
             className="text-xs text-[var(--board-text-muted)] underline-offset-2 hover:underline"
           >
-            {translate('board.report.sendFeedbackInstead', 'Send feedback to the Dobius team instead')}
+            {translate(
+              'board.report.sendFeedbackInstead',
+              'Send feedback to the Dobius team instead'
+            )}
           </button>
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
@@ -495,31 +400,4 @@ export function BoardReportDialog({
       </DialogContent>
     </Dialog>
   )
-}
-
-/** Uploads one by one; a failure skips that image and the card stays. */
-async function uploadImages(
-  taskId: string,
-  images: PendingImage[]
-): Promise<{ attached: string[]; failed: number }> {
-  const attached: string[] = []
-  let failed = 0
-  for (const image of images) {
-    try {
-      const record = await window.api.vertexTasks.addAttachment(taskId, {
-        name: image.name,
-        mime: image.mime,
-        dataBase64: image.dataBase64
-      })
-      if (record) {
-        attached.push(record.path)
-      } else {
-        failed += 1
-      }
-    } catch (err) {
-      console.error('Failed to attach image:', err)
-      failed += 1
-    }
-  }
-  return { attached, failed }
 }

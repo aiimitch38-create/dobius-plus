@@ -13457,7 +13457,10 @@
       "attachCountError": "A card holds at most {{max}} images.",
       "attachFailed": "{{failed}} of {{total}} images could not be attached. The card was still created.",
       "captureFailed": "Could not capture the app window.",
-      "statusBarLabel": "Report a problem"
+      "statusBarLabel": "Report a problem",
+      "pickHint": "Click the broken thing. Press Esc to cancel.",
+      "pickedTitle": "Problem with \"{{name}}\"",
+      "contextSummary": "Details captured from the app"
     },
     "sideApps": {
       "railLabel": "Side apps",

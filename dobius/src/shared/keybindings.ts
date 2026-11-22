@@ -38,6 +38,7 @@ export type KeybindingActionId =
   | 'workspace.rename'
   | 'workspace.delete'
   | 'workspace.openBoard'
+  | 'bugReport.pickElement'
   | 'workspace.selectByIndex'
   | 'voice.dictation'
   | 'view.tasks'
@@ -298,6 +299,16 @@ export const KEYBINDING_DEFINITIONS: readonly KeybindingDefinition[] = [
     // Why: make the command configurable without taking a global chord from
     // terminal/browser/editor users by default.
     defaultBindings: platformBindings([]),
+    allowInTerminal: true
+  },
+  {
+    id: 'bugReport.pickElement',
+    title: 'Report a Problem by Clicking It',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'global', 'bug', 'report', 'problem', 'pick', 'element', 'fix'],
+    // Why Mod+Alt+B: B for bug, and no default, menu or Jarvis chord uses it.
+    defaultBindings: platformBindings(['Mod+Alt+B']),
     allowInTerminal: true
   },
   {
