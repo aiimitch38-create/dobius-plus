@@ -250,6 +250,15 @@ export default defineConfig({
       }
     },
     plugins: [react(), tailwindcss()],
+    // Why pinned: electron-vite already leaves the renderer unminified, and
+    // that is what keeps React component names (fn.name) in the installed app
+    // now that React 19 dropped source info. "Report a problem" reads them
+    // from the fiber chain; Rollup's clash suffix (Name$1) is stripped there.
+    // esbuild keepNames was measured instead: about 3% more renderer bytes
+    // plus a __name() call per function, for names this setting already keeps.
+    build: {
+      minify: false
+    },
     worker: {
       format: 'es'
     }
