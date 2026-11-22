@@ -1,4 +1,6 @@
 import './assets/main.css'
+// Why first: see bug-pick-input-gate.ts; listener order decides who gets keys.
+import './lib/bug-pick-input-gate-install'
 
 import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'

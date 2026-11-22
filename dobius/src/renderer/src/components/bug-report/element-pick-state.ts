@@ -50,16 +50,37 @@ export function elementPickReducer<T>(
 
 export const BUG_PICK_OVERLAY_ATTR = 'data-bug-pick-overlay'
 
-/** The element under the pointer, skipping the overlay itself and the page root. */
+function isOverlay(element: Element): boolean {
+  return element.closest(`[${BUG_PICK_OVERLAY_ATTR}]`) !== null
+}
+
+/** The nearest HTML element (an SVG icon resolves to its button), never the
+ *  overlay itself or the page root. */
 export function resolvePickTarget(target: Element | null): HTMLElement | null {
-  if (!target || !(target instanceof HTMLElement)) {
+  let current: Element | null = target
+  while (current && !(current instanceof HTMLElement)) {
+    current = current.parentElement
+  }
+  if (!current || isOverlay(current)) {
     return null
   }
-  if (target.closest(`[${BUG_PICK_OVERLAY_ATTR}]`)) {
+  if (current === document.body || current === document.documentElement) {
     return null
   }
-  if (target === document.body || target === document.documentElement) {
-    return null
+  return current
+}
+
+/** The topmost pickable element at a point, looking through the overlay. */
+export function pickTargetAt(doc: Document, x: number, y: number): HTMLElement | null {
+  const stack =
+    typeof doc.elementsFromPoint === 'function'
+      ? doc.elementsFromPoint(x, y)
+      : [doc.elementFromPoint(x, y)].filter((el): el is Element => el !== null)
+  for (const element of stack) {
+    if (isOverlay(element)) {
+      continue
+    }
+    return resolvePickTarget(element)
   }
-  return target
+  return null
 }

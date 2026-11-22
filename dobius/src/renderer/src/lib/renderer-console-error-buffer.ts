@@ -1,7 +1,8 @@
 /* The last few renderer console errors and warnings, kept in memory so a
  * bug report can say what went wrong just before the person pressed the
- * hotkey. Bounded (ring buffer) and never written anywhere by itself; the
- * bug report redacts what it takes from here. */
+ * hotkey. Bounded (ring buffer), redacted on the way in, and never written
+ * anywhere by itself. */
+import { redactBugReportText } from './bug-report-redaction'
 
 export const CONSOLE_ERROR_BUFFER_MAX = 50
 const ENTRY_MAX_CHARS = 1_000
@@ -35,22 +36,80 @@ export class ConsoleErrorRing {
   }
 }
 
-function formatArg(value: unknown): string {
+// Why these budgets: logging a huge object must not freeze the renderer
+// while it is turned into text that is cut to 400 characters anyway.
+const PRE_REDACT_MAX_CHARS = 20_000
+const JSON_MAX_DEPTH = 4
+const JSON_MAX_KEYS = 30
+
+/** JSON with a depth, key-count and output budget; cycles become "[cycle]". */
+export function boundedStringify(value: unknown, budget = PRE_REDACT_MAX_CHARS): string {
+  const seen = new WeakSet<object>()
+  let out = ''
+  const write = (text: string): boolean => {
+    out += text
+    return out.length < budget
+  }
+  const walk = (node: unknown, depth: number): boolean => {
+    if (node === null || typeof node !== 'object') {
+      const text = typeof node === 'string' ? JSON.stringify(node) : String(node)
+      return write(text)
+    }
+    if (seen.has(node)) {
+      return write('"[cycle]"')
+    }
+    if (depth >= JSON_MAX_DEPTH) {
+      return write(Array.isArray(node) ? '[…]' : '{…}')
+    }
+    seen.add(node)
+    const isArray = Array.isArray(node)
+    const keys = isArray ? (node as unknown[]).map((_, i) => i) : Object.keys(node)
+    if (!write(isArray ? '[' : '{')) {
+      return false
+    }
+    for (let i = 0; i < keys.length && i < JSON_MAX_KEYS; i++) {
+      const key = keys[i]
+      const prefix = (i ? ',' : '') + (isArray ? '' : `${JSON.stringify(String(key))}:`)
+      if (!write(prefix)) {
+        return false
+      }
+      let child: unknown
+      try {
+        child = (node as Record<string | number, unknown>)[key]
+      } catch {
+        child = '[unreadable]'
+      }
+      if (!walk(child, depth + 1)) {
+        return false
+      }
+    }
+    if (keys.length > JSON_MAX_KEYS && !write(',"…"')) {
+      return false
+    }
+    return write(isArray ? ']' : '}')
+  }
+  walk(value, 0)
+  return out.slice(0, budget)
+}
+
+function rawArg(value: unknown): string {
   if (typeof value === 'string') {
-    return value.slice(0, ARG_MAX_CHARS)
+    return value.slice(0, PRE_REDACT_MAX_CHARS)
   }
   if (value instanceof Error) {
     const firstFrames = (value.stack ?? '').split('\n').slice(1, 4).join('\n')
     return `${value.name}: ${value.message}${firstFrames ? `\n${firstFrames}` : ''}`.slice(
       0,
-      ARG_MAX_CHARS
+      PRE_REDACT_MAX_CHARS
     )
   }
-  try {
-    return String(JSON.stringify(value)).slice(0, ARG_MAX_CHARS)
-  } catch {
-    return Object.prototype.toString.call(value)
-  }
+  return boundedStringify(value)
+}
+
+// Why redact before cutting: a cap can split a secret (or a PEM block's END
+// marker) so the redactor no longer recognises it.
+function formatArg(value: unknown): string {
+  return redactBugReportText(rawArg(value)).slice(0, ARG_MAX_CHARS)
 }
 
 export function formatConsoleArgs(args: readonly unknown[]): string {

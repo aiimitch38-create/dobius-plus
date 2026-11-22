@@ -57,3 +57,32 @@ describe('installConsoleErrorCapture', () => {
     expect(formatConsoleArgs(['y'.repeat(1000)])).toHaveLength(400)
   })
 })
+
+describe('formatConsoleArgs redaction and bounds', () => {
+  it('redacts a PEM key that the 400-character cap would cut', () => {
+    const pem = `-----BEGIN PRIVATE KEY-----\n${'Q'.repeat(300)}\n-----END PRIVATE KEY-----`
+    const text = formatConsoleArgs([`${'x'.repeat(200)} ${pem}`])
+    expect(text).not.toContain('QQQQ')
+  })
+
+  it('does not walk a huge object graph and survives cycles', async () => {
+    const { boundedStringify } = await import('./renderer-console-error-buffer')
+    const big: Record<string, unknown> = {}
+    for (let i = 0; i < 100_000; i++) {
+      big[`k${i}`] = { nested: { deeper: { deepest: { gone: i } } } }
+    }
+    big.self = big
+    const out = boundedStringify(big, 2000)
+    expect(out.length).toBeLessThanOrEqual(2000)
+    expect(out).toContain('"k0":')
+    const cyclic: Record<string, unknown> = { a: 1 }
+    cyclic.me = cyclic
+    expect(boundedStringify(cyclic)).toBe('{"a":1,"me":"[cycle]"}')
+  })
+
+  it('redacts a token inside a logged object', () => {
+    expect(
+      formatConsoleArgs([{ headers: { authorization: 'Bearer abc' }, accessToken: 'zzz' }])
+    ).not.toMatch(/abc|zzz/)
+  })
+})

@@ -1,10 +1,11 @@
 import React, { useEffect, useReducer, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { translate } from '@/i18n/i18n'
+import { installBugPickInputGate, setBugPickInputHandler } from '@/lib/bug-pick-input-gate'
 import {
   BUG_PICK_OVERLAY_ATTR,
   elementPickReducer,
-  resolvePickTarget,
+  pickTargetAt,
   type ElementPickState
 } from './element-pick-state'
 
@@ -13,21 +14,9 @@ type ElementPickOverlayProps = {
   onCancel: () => void
 }
 
-const POINTER_EVENTS = [
-  'pointerdown',
-  'pointerup',
-  'mousedown',
-  'mouseup',
-  'dblclick',
-  'contextmenu'
-]
-
-function elementAt(x: number, y: number): HTMLElement | null {
-  return resolvePickTarget(document.elementFromPoint(x, y))
-}
-
 /** Full-window pick layer: hover highlights, click picks, Esc cancels.
- *  While it is up, clicks and keys never reach the app underneath. */
+ *  It covers the window (embedded browser pages included) and takes every
+ *  key and click through the input gate, so nothing reaches the app below. */
 export function ElementPickOverlay({
   onPick,
   onCancel
@@ -39,44 +28,36 @@ export function ElementPickOverlay({
   const callbacks = useRef({ onPick, onCancel })
   callbacks.current = { onPick, onCancel }
   const settled = useRef(false)
+  const rootRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    const swallow = (event: Event): void => {
+    installBugPickInputGate()
+    setBugPickInputHandler((event) => {
+      if (event.type === 'pointermove') {
+        const move = event as PointerEvent
+        dispatch({ type: 'hover', element: pickTargetAt(document, move.clientX, move.clientY) })
+        return
+      }
       event.preventDefault()
       event.stopImmediatePropagation()
-    }
-    const onMove = (event: PointerEvent): void => {
-      dispatch({ type: 'hover', element: elementAt(event.clientX, event.clientY) })
-    }
-    const onClick = (event: MouseEvent): void => {
-      swallow(event)
-      dispatch({ type: 'click', element: elementAt(event.clientX, event.clientY) })
-    }
-    // Why every key: typing while picking must not land in a terminal or
-    // fire an app shortcut behind the overlay.
-    const onKey = (event: KeyboardEvent): void => {
-      swallow(event)
-      if (event.type === 'keydown') {
-        dispatch({ type: 'key', key: event.key })
+      if (event.type === 'click') {
+        const click = event as MouseEvent
+        dispatch({ type: 'click', element: pickTargetAt(document, click.clientX, click.clientY) })
+      } else if (event.type === 'keydown') {
+        dispatch({ type: 'key', key: (event as KeyboardEvent).key })
       }
-    }
-    const previousCursor = document.documentElement.style.cursor
-    document.documentElement.style.cursor = 'crosshair'
-    window.addEventListener('pointermove', onMove, true)
-    window.addEventListener('click', onClick, true)
-    window.addEventListener('keydown', onKey, true)
-    window.addEventListener('keyup', onKey, true)
-    for (const name of POINTER_EVENTS) {
-      window.addEventListener(name, swallow, true)
-    }
+    })
+    // Why focus the layer: keys typed into an embedded browser page never
+    // reach this window; pulling focus here means Esc always works.
+    const previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
+    previousFocus?.blur()
+    rootRef.current?.focus({ preventScroll: true })
     return () => {
-      document.documentElement.style.cursor = previousCursor
-      window.removeEventListener('pointermove', onMove, true)
-      window.removeEventListener('click', onClick, true)
-      window.removeEventListener('keydown', onKey, true)
-      window.removeEventListener('keyup', onKey, true)
-      for (const name of POINTER_EVENTS) {
-        window.removeEventListener(name, swallow, true)
+      setBugPickInputHandler(null)
+      // Why: after Esc, typing should go back where it was (a terminal, say).
+      if (previousFocus?.isConnected) {
+        previousFocus.focus({ preventScroll: true })
       }
     }
   }, [])
@@ -96,24 +77,31 @@ export function ElementPickOverlay({
 
   const hovered = state.phase === 'picking' ? state.hovered : null
   const rect = hovered?.getBoundingClientRect() ?? null
+  const hint = translate('board.report.pickHint', 'Click the broken thing. Press Esc to cancel.')
 
   return createPortal(
+    // Why role=dialog: Esc handlers that defer to a stacked dialog (Board
+    // studios) see this layer as the top one.
     <div
+      ref={rootRef}
       {...{ [BUG_PICK_OVERLAY_ATTR]: '' }}
-      className="pointer-events-none fixed inset-0 z-[2147483000]"
-      role="presentation"
+      role="dialog"
+      aria-modal="true"
+      aria-label={hint}
+      tabIndex={-1}
+      className="fixed inset-0 z-[2147483000] cursor-crosshair outline-none"
     >
       {rect ? (
         <div
-          className="absolute rounded-[4px] border-2 border-primary bg-primary/10"
+          className="pointer-events-none absolute rounded-[4px] border-2 border-primary bg-primary/10"
           style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
         />
       ) : null}
       <div
         role="status"
-        className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full border border-border bg-popover px-3 py-1.5 text-xs font-medium text-popover-foreground shadow-md"
+        className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full border border-border bg-popover px-3 py-1.5 text-xs font-medium text-popover-foreground shadow-md"
       >
-        {translate('board.report.pickHint', 'Click the broken thing. Press Esc to cancel.')}
+        {hint}
       </div>
     </div>,
     document.body

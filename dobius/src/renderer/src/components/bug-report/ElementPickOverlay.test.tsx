@@ -1,16 +1,27 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  installBugPickInputGate,
+  uninstallBugPickInputGateForTest
+} from '@/lib/bug-pick-input-gate'
 import { ElementPickOverlay } from './ElementPickOverlay'
 
 let underPointer: Element | null = null
 
 beforeEach(() => {
   underPointer = null
-  document.elementFromPoint = vi.fn(() => underPointer)
+  // Why through the overlay: the real layer is on top, so it comes first.
+  document.elementsFromPoint = vi.fn(() => {
+    const overlay = document.querySelector('[data-bug-pick-overlay]')
+    return [overlay, underPointer].filter((el): el is Element => el !== null)
+  })
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  uninstallBugPickInputGateForTest()
+})
 
 function setup(): {
   target: HTMLButtonElement
@@ -67,5 +78,41 @@ describe('ElementPickOverlay', () => {
     expect(appKey).not.toHaveBeenCalled()
     expect(onCancel).toHaveBeenCalledTimes(1)
     expect(onPick).not.toHaveBeenCalled()
+  })
+
+  it('gets Esc before a window listener added after boot (Board studio guard)', () => {
+    // Boot order: main.tsx installs the gate before any other listener.
+    installBugPickInputGate()
+    const studioClose = vi.fn()
+    const studioGuard = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.stopImmediatePropagation()
+        studioClose()
+      }
+    }
+    window.addEventListener('keydown', studioGuard, true)
+    const { onCancel } = setup()
+    act(() => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    window.removeEventListener('keydown', studioGuard, true)
+    expect(onCancel).toHaveBeenCalledTimes(1)
+    expect(studioClose).not.toHaveBeenCalled()
+  })
+
+  it('picks the button when the pointer is over its SVG icon', () => {
+    const { target, onPick } = setup()
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    target.append(svg)
+    underPointer = svg
+    act(() => {
+      svg.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    expect(onPick).toHaveBeenCalledWith(target)
+  })
+
+  it('takes focus so keys cannot stay in an embedded page', () => {
+    setup()
+    expect(document.activeElement?.hasAttribute('data-bug-pick-overlay')).toBe(true)
   })
 })

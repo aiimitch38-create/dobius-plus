@@ -130,3 +130,27 @@ describe('describeAppView', () => {
     expect(describeAppView('terminal', null)).toBe('Terminal')
   })
 })
+
+describe('captureElement', () => {
+  it('redacts a token in the visible label, which also becomes the card title', async () => {
+    const { captureElement } = await import('./bug-report-element-context')
+    const el = document.createElement('div')
+    el.setAttribute('aria-label', `export TOKEN ${FAKE_GITHUB}`)
+    document.body.append(el)
+    expect(captureElement(el).label).not.toContain(FAKE_GITHUB)
+  })
+})
+
+describe('redaction edge cases from review', () => {
+  it('redacts an .env-style secret in a multi-line label before collapsing it', async () => {
+    const { captureElement } = await import('./bug-report-element-context')
+    const el = document.createElement('pre')
+    el.setAttribute('aria-label', 'config\nDB_PASSWORD=hunter2\nend')
+    expect(captureElement(el).label).not.toContain('hunter2')
+  })
+
+  it('redacts a PEM block whose END marker was cut off', () => {
+    const cut = `prefix -----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC`
+    expect(redactBugReportText(cut)).not.toContain('MIIEv')
+  })
+})

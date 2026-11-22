@@ -2,8 +2,10 @@
  * it, where it sits in the DOM, what view was open, and what went wrong just
  * before (console errors, main's log tail). Everything that leaves here as
  * report text goes through the shared secret redactor. */
-import { redactString } from '../../../shared/secret-redactor'
+import { redactBugReportText } from './bug-report-redaction'
 import type { ConsoleErrorEntry } from './renderer-console-error-buffer'
+
+export { redactBugReportText }
 
 export const BUG_REPORT_CONTEXT_MAX = 5_000
 const CHAIN_MAX = 10
@@ -127,7 +129,9 @@ function collapse(text: string): string {
   return text.replace(/\s+/g, ' ').trim()
 }
 
-/** What the person would call the element: its label or visible text. */
+/** What the person would call the element: its label or visible text,
+ *  redacted while still multi-line (the .env rule needs line starts), then
+ *  collapsed and capped. It also becomes the card title. */
 export function getElementLabel(element: Element): string {
   const label =
     element.getAttribute('aria-label') ||
@@ -135,16 +139,9 @@ export function getElementLabel(element: Element): string {
     (element instanceof HTMLElement ? element.innerText : '') ||
     element.textContent ||
     ''
-  return collapse(label).slice(0, LABEL_MAX)
-}
-
-// Why an extra pass: the shared redactor's labeled rule needs `key: value`;
-// JSON from a console argument writes `"token":"…"` and would slip through.
-const QUOTED_SECRET_KEY =
-  /"([\w-]*(?:api[-_]?key|token|secret|password|authorization|cookie)[\w-]*)"\s*:\s*"(?:[^"\\]|\\.)*"/gi
-
-export function redactBugReportText(text: string): string {
-  return redactString(text).replace(QUOTED_SECRET_KEY, '"$1":"[redacted]"')
+  // Why a pre-cap: innerText of a big container can be huge; text cut at
+  // 20000 characters cannot reach the first 80 shown.
+  return collapse(redactBugReportText(label.slice(0, 20_000))).slice(0, LABEL_MAX)
 }
 
 export type BugReportElementCapture = {

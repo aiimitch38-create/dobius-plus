@@ -5,6 +5,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { StatusBarReportProblemButton } from '../status-bar/StatusBarReportProblemButton'
 import { ReportProblemHost } from './ReportProblemHost'
 import { requestBugPick } from './report-problem-events'
+import { uninstallBugPickInputGateForTest } from '@/lib/bug-pick-input-gate'
 
 vi.mock('@/components/sidebar/SidebarFeedbackDialog', () => ({
   SidebarFeedbackDialog: () => null
@@ -40,7 +41,10 @@ beforeEach(() => {
   })
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  uninstallBugPickInputGateForTest()
+})
 
 function renderHost(): void {
   render(
@@ -68,7 +72,7 @@ describe('pick an element, then file it', () => {
   it('files exactly one bug card with the cropped screenshot and redacted context', async () => {
     renderHost()
     const target = screen.getByRole('button', { name: 'Broken save' })
-    document.elementFromPoint = vi.fn(() => target)
+    document.elementsFromPoint = vi.fn(() => [target])
     act(() => requestBugPick())
     act(() => {
       target.click()
@@ -108,7 +112,7 @@ describe('pick an element, then file it', () => {
     captureMock.mockRejectedValue(new Error('no window'))
     renderHost()
     const target = screen.getByRole('button', { name: 'Broken save' })
-    document.elementFromPoint = vi.fn(() => target)
+    document.elementsFromPoint = vi.fn(() => [target])
     act(() => requestBugPick())
     act(() => {
       target.click()
