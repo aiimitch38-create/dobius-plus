@@ -41,6 +41,8 @@ export class ConsoleErrorRing {
 const PRE_REDACT_MAX_CHARS = 20_000
 const JSON_MAX_DEPTH = 4
 const JSON_MAX_KEYS = 30
+const SECRET_KEY =
+  /api[-_]?key|token|secret|password|passwd|authorization|cookie|credential|private[-_]?key/i
 
 /** JSON with a depth, key-count and output budget; cycles become "[cycle]". */
 export function boundedStringify(value: unknown, budget = PRE_REDACT_MAX_CHARS): string {
@@ -52,7 +54,8 @@ export function boundedStringify(value: unknown, budget = PRE_REDACT_MAX_CHARS):
   }
   const walk = (node: unknown, depth: number): boolean => {
     if (node === null || typeof node !== 'object') {
-      const text = typeof node === 'string' ? JSON.stringify(node) : String(node)
+      // Why cut first: JSON.stringify of a huge string is the expensive part.
+      const text = typeof node === 'string' ? JSON.stringify(node.slice(0, budget)) : String(node)
       return write(text)
     }
     if (seen.has(node)) {
@@ -63,15 +66,40 @@ export function boundedStringify(value: unknown, budget = PRE_REDACT_MAX_CHARS):
     }
     seen.add(node)
     const isArray = Array.isArray(node)
-    const keys = isArray ? (node as unknown[]).map((_, i) => i) : Object.keys(node)
+    // Why for-in with a stop: Object.keys / map would touch every entry.
+    const keys: (string | number)[] = []
+    if (isArray) {
+      for (let i = 0; i < (node as unknown[]).length && i <= JSON_MAX_KEYS; i++) {
+        keys.push(i)
+      }
+    } else {
+      for (const key in node) {
+        if (!Object.prototype.hasOwnProperty.call(node, key)) {
+          continue
+        }
+        keys.push(key)
+        if (keys.length > JSON_MAX_KEYS) {
+          break
+        }
+      }
+    }
     if (!write(isArray ? '[' : '{')) {
       return false
     }
     for (let i = 0; i < keys.length && i < JSON_MAX_KEYS; i++) {
       const key = keys[i]
-      const prefix = (i ? ',' : '') + (isArray ? '' : `${JSON.stringify(String(key))}:`)
+      const prefix =
+        (i ? ',' : '') + (isArray ? '' : `${JSON.stringify(String(key).slice(0, 200))}:`)
       if (!write(prefix)) {
         return false
+      }
+      // Why by key, before any budget cut: a truncated "password":"… has no
+      // closing quote for the text redactor to find.
+      if (!isArray && SECRET_KEY.test(String(key))) {
+        if (!write('"[redacted]"')) {
+          return false
+        }
+        continue
       }
       let child: unknown
       try {

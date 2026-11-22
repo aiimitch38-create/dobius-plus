@@ -36,6 +36,9 @@ export function ElementPickOverlay({
       if (event.type === 'pointermove') {
         const move = event as PointerEvent
         dispatch({ type: 'hover', element: pickTargetAt(document, move.clientX, move.clientY) })
+        // Why stop it too: a drag that began before picking must not keep
+        // updating behind the overlay while its pointerup is swallowed.
+        event.stopImmediatePropagation()
         return
       }
       event.preventDefault()
@@ -80,6 +83,7 @@ export function ElementPickOverlay({
   const hint = translate('board.report.pickHint', 'Click the broken thing. Press Esc to cancel.')
 
   return createPortal(
+    // Why pointer-events-auto: an open Radix modal sets none on <body>.
     // Why role=dialog: Esc handlers that defer to a stacked dialog (Board
     // studios) see this layer as the top one.
     <div
@@ -89,7 +93,7 @@ export function ElementPickOverlay({
       aria-modal="true"
       aria-label={hint}
       tabIndex={-1}
-      className="fixed inset-0 z-[2147483000] cursor-crosshair outline-none"
+      className="pointer-events-auto fixed inset-0 z-[2147483000] cursor-crosshair touch-none outline-none"
     >
       {rect ? (
         <div

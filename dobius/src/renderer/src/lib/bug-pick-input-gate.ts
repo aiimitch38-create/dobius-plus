@@ -18,7 +18,10 @@ const GATED_EVENTS = [
   'click',
   'auxclick',
   'dblclick',
-  'contextmenu'
+  'contextmenu',
+  'dragenter',
+  'dragover',
+  'drop'
 ] as const
 
 let handler: BugPickInputHandler | null = null

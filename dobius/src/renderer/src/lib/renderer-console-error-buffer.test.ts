@@ -86,3 +86,17 @@ describe('formatConsoleArgs redaction and bounds', () => {
     ).not.toMatch(/abc|zzz/)
   })
 })
+
+describe('secret keys in logged objects', () => {
+  it('redacts a long password value that the budget would cut mid-string', () => {
+    const text = formatConsoleArgs([{ user: 'carson', password: 'p'.repeat(21_000) }])
+    expect(text).toContain('"password":"[redacted]"')
+    expect(text).not.toContain('ppp')
+  })
+
+  it('does not enumerate a huge array', async () => {
+    const { boundedStringify } = await import('./renderer-console-error-buffer')
+    const huge = Array.from({ length: 5_000_000 }, () => 1)
+    expect(boundedStringify(huge, 500)).toMatch(/^\[1,1,/)
+  })
+})
