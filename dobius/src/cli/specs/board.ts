@@ -49,9 +49,10 @@ export const BOARD_COMMAND_SPECS: CommandSpec[] = [
     path: ['board', 'send'],
     summary: 'Type text into a Board console card, addressed by its card id or title',
     usage:
-      'dobius board send --card <id-or-title> --text <text> [--enter] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'card', 'text', 'enter', 'worktree'],
+      'dobius board send --card <id-or-title> --text <text> [--enter] [--confirm-timeout-ms <ms>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'card', 'text', 'enter', 'confirm-timeout-ms', 'worktree'],
     notes: [
+      'With --enter the terminal is read back and a receipt is printed: CONFIRMED (the text is there and the agent started) or FAILED after --confirm-timeout-ms (default 20000), which exits 3. Without --enter the receipt says TYPED, NOT SENT. Only CONFIRMED counts as sent.',
       '--card is the card id (preferred: it is unique; a console reads its own from $DOBIUS_BOARD_CARD_ID) or the card title shown on the Board (exact match first, then ignoring letter case). `dobius board consoles --json` lists both.',
       'The card is looked up at send time, so it keeps working after the console restarts.',
       'Fails with error code board_card_not_found, board_card_ambiguous, board_card_not_running or board_card_pane_unclear. It never falls back to the active terminal.',
@@ -81,7 +82,8 @@ export const BOARD_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['board', 'agent-control'],
-    summary: 'Pause or stop an agent driving Board tiles (resume, take over, approve and deny are Board-only)',
+    summary:
+      'Pause or stop an agent driving Board tiles (resume, take over, approve and deny are Board-only)',
     usage: 'dobius board agent-control --agent <agentId> --action pause|stop [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'agent', 'action'],
     notes: [

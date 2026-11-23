@@ -2,9 +2,14 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { CommandHandler } from '../dispatch'
 import type { RuntimeTerminalSend } from '../../shared/runtime-types'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../flags'
+import {
+  getOptionalPositiveIntegerFlag,
+  getOptionalStringFlag,
+  getRequiredStringFlag
+} from '../flags'
 import { printResult } from '../format'
 import { RuntimeClientError } from '../runtime-client'
+import { confirmDelivery, formatSendReceipt, type SendReceipt } from './send-receipt'
 import {
   getOptionalWorktreeSelector,
   BOARD_CARD_ADDRESS_PREFIX,
@@ -24,7 +29,12 @@ type BoardConsole = {
   paneUnclear?: boolean
   worktreePath?: string
 }
-type OpenTileResult = { requestId: string; worktreeId: string; cardId: string; browserPageId: string }
+type OpenTileResult = {
+  requestId: string
+  worktreeId: string
+  cardId: string
+  browserPageId: string
+}
 type AgentControlResult = {
   ok: boolean
   agentId: string
@@ -53,6 +63,7 @@ export function formatConsoles(consoles: BoardConsole[]): string {
 }
 
 const PASTE_SETTLE_MS = 500
+const CONFIRM_TIMEOUT_MS = 20_000
 
 export const BOARD_HANDLERS: Record<string, CommandHandler> = {
   'board spawn-console': async ({ client, flags, cwd, json }) => {
@@ -141,6 +152,17 @@ export const BOARD_HANDLERS: Record<string, CommandHandler> = {
           `${cardLabel} stopped part-way: ${reason}. The first ${bytesTyped} bytes of the text are typed in and were not submitted. ${clearFirst}`
         : `${cardLabel} did not accept the text: ${reason}. Nothing was sent.`
     )
+    const sentAt = Date.now()
+    let receipt: SendReceipt = {
+      card,
+      handle,
+      sentAt: new Date(sentAt).toISOString(),
+      state: 'typed',
+      confirmedAt: null,
+      arrived: false,
+      started: false,
+      waitedMs: 0
+    }
     if (flags.get('enter') === true) {
       // Why: an agent's input box needs a moment to take in pasted text; an Enter
       // sent at once can be swallowed. Same pause the runtime uses for a combined send.
@@ -150,13 +172,24 @@ export const BOARD_HANDLERS: Record<string, CommandHandler> = {
         (reason) =>
           `${cardLabel} has the text typed in, but Enter was not pressed: ${reason}. ${clearFirst}`
       )
+      // Why: accepted bytes are not delivery. Read the terminal back before saying so.
+      receipt = await confirmDelivery({
+        call: (method, params) => client.call(method, params),
+        card,
+        handle,
+        text,
+        sentAt,
+        timeoutMs: getOptionalPositiveIntegerFlag(flags, 'confirm-timeout-ms') ?? CONFIRM_TIMEOUT_MS
+      })
     }
-    const result = { ...resolved, result: typed }
-    printResult(
-      result,
-      json,
-      (value) => `Sent ${value.send.bytesWritten} bytes to card "${title}" (${value.send.handle}).`
+    const result = { ...resolved, result: { ...typed, receipt } }
+    printResult(result, json, (value) =>
+      formatSendReceipt(value.receipt, title, value.send.bytesWritten)
     )
+    if (receipt.state === 'failed') {
+      // Why not a throw: the text is in the terminal, so the receipt must still print.
+      process.exitCode = 3
+    }
   },
   'board open-tile': async ({ client, flags, cwd, json }) => {
     const worktree =
@@ -172,7 +205,8 @@ export const BOARD_HANDLERS: Record<string, CommandHandler> = {
     printResult(
       result,
       json,
-      (value) => `Web tile ${value.cardId} is open on worktree ${value.worktreeId}; drive it with --page ${value.browserPageId}.`
+      (value) =>
+        `Web tile ${value.cardId} is open on worktree ${value.worktreeId}; drive it with --page ${value.browserPageId}.`
     )
   },
   'board agent-control': async ({ client, flags, json }) => {

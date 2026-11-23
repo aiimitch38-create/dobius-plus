@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as Selectors from '../selectors'
 
 const resolveCurrentWorktreeSelectorMock = vi.hoisted(() => vi.fn())
 const printResultMock = vi.hoisted(() => vi.fn())
 
 vi.mock('../format', () => ({ printResult: printResultMock }))
 vi.mock('../selectors', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../selectors')>()),
+  ...(await importOriginal<typeof Selectors>()),
   resolveCurrentWorktreeSelector: resolveCurrentWorktreeSelectorMock
 }))
 
@@ -30,8 +31,22 @@ describe('board consoles text output', () => {
   it('says "not running" when the card has no live terminal', () => {
     expect(
       formatConsoles([
-        { tabId: 'tab-2', title: 'Idle', role: null, agent: 'claude', handle: null, running: false },
-        { tabId: 'tab-3', title: 'Exited', role: null, agent: null, handle: 'term_x', running: false }
+        {
+          tabId: 'tab-2',
+          title: 'Idle',
+          role: null,
+          agent: 'claude',
+          handle: null,
+          running: false
+        },
+        {
+          tabId: 'tab-3',
+          title: 'Exited',
+          role: null,
+          agent: null,
+          handle: 'term_x',
+          running: false
+        }
       ])
     ).toBe('tab-2  not running  claude  -  Idle\ntab-3  not running  -  -  Exited')
   })
@@ -61,6 +76,13 @@ describe('board consoles text output', () => {
 
 describe('board send', () => {
   const callMock = vi.fn()
+  // The read-back after Enter: the text is on screen and the agent is working.
+  const readBack = (method: string, tail = ['> hello'], status: string | null = 'working') =>
+    method === 'terminal.read'
+      ? { result: { terminal: { handle: 'term_live', tail } } }
+      : method === 'terminal.agentStatus'
+        ? { result: { agentStatus: { handle: 'term_live', isRunningAgent: true, status } } }
+        : undefined
 
   beforeEach(() => {
     printResultMock.mockReset()
@@ -69,8 +91,13 @@ describe('board send', () => {
       if (method === 'board.resolveConsole') {
         return { result: { handle: 'term_live', title: 'Builder 1' } }
       }
-      return { result: { send: { handle: 'term_live', accepted: true, bytesWritten: 5 } } }
+      return (
+        readBack(method) ?? {
+          result: { send: { handle: 'term_live', accepted: true, bytesWritten: 5 } }
+        }
+      )
     })
+    process.exitCode = undefined
   })
 
   const send = (flags: [string, string | boolean][]) =>
@@ -87,7 +114,7 @@ describe('board send', () => {
       ['text', 'hello'],
       ['enter', true]
     ])
-    expect(callMock.mock.calls).toEqual([
+    expect(callMock.mock.calls.slice(0, 3)).toEqual([
       ['board.resolveConsole', { worktree: 'id:wt-1', card: 'Builder 1' }],
       // Guarded delivery: the text first, then Enter, each checked by the runtime.
       [
@@ -110,9 +137,63 @@ describe('board send', () => {
       ]
     ])
     const formatter = printResultMock.mock.calls[0][2] as (value: unknown) => string
-    expect(formatter({ send: { handle: 'term_live', bytesWritten: 5 } })).toBe(
-      'Sent 5 bytes to card "Builder 1" (term_live).'
-    )
+    const printed = printResultMock.mock.calls[0][0].result
+    expect(printed.receipt).toMatchObject({
+      card: 'Builder 1',
+      handle: 'term_live',
+      state: 'confirmed',
+      arrived: true,
+      started: true
+    })
+    expect(printed.receipt.confirmedAt).not.toBeNull()
+    expect(formatter(printed)).toContain('CONFIRMED: card "Builder 1" (term_live)')
+    expect(process.exitCode).toBeUndefined()
+  })
+
+  it('gives a FAILED receipt and exits 3 when the read-back never shows the agent starting', async () => {
+    for (const [tail, status, words] of [
+      [['> hello'], 'idle', 'its agent did not start working'],
+      [['$ '], 'working', 'the text was not seen when the terminal was read back']
+    ] as const) {
+      process.exitCode = undefined
+      printResultMock.mockReset()
+      callMock.mockReset().mockImplementation(async (method: string) =>
+        method === 'board.resolveConsole'
+          ? { result: { handle: 'term_live', title: 'Builder 1' } }
+          : (readBack(method, [...tail], status) ?? {
+              result: { send: { handle: 'term_live', accepted: true, bytesWritten: 5 } }
+            })
+      )
+      await send([
+        ['card', 'Builder 1'],
+        ['text', 'hello'],
+        ['enter', true],
+        ['confirm-timeout-ms', '40']
+      ])
+      const printed = printResultMock.mock.calls[0][0].result
+      const formatter = printResultMock.mock.calls[0][2] as (value: unknown) => string
+      expect(printed.receipt).toMatchObject({ state: 'failed', confirmedAt: null })
+      expect(formatter(printed)).toContain('FAILED to confirm')
+      expect(formatter(printed)).toContain(words)
+      expect(formatter(printed)).toContain('Do not report this as sent')
+      expect(process.exitCode).toBe(3)
+    }
+    process.exitCode = undefined
+  })
+
+  it('says TYPED, NOT SENT and reads nothing back without --enter', async () => {
+    await send([
+      ['card', 'Builder 1'],
+      ['text', 'hello']
+    ])
+    const printed = printResultMock.mock.calls[0][0].result
+    const formatter = printResultMock.mock.calls[0][2] as (value: unknown) => string
+    expect(printed.receipt.state).toBe('typed')
+    expect(formatter(printed)).toContain('TYPED, NOT SENT')
+    expect(callMock.mock.calls.map(([method]) => method)).toEqual([
+      'board.resolveConsole',
+      'terminal.send'
+    ])
   })
 
   it('refuses when no agent is running or it is on a permission prompt, and never presses Enter', async () => {
@@ -123,7 +204,11 @@ describe('board send', () => {
       callMock.mockReset().mockImplementation(async (method: string) =>
         method === 'board.resolveConsole'
           ? { result: { handle: 'term_live', title: 'Builder 1' } }
-          : { result: { send: { handle: 'term_live', accepted: false, bytesWritten: 0, refusedReason } } }
+          : {
+              result: {
+                send: { handle: 'term_live', accepted: false, bytesWritten: 0, refusedReason }
+              }
+            }
       )
       await expect(
         send([
@@ -167,6 +252,10 @@ describe('board send', () => {
       if (method === 'board.resolveConsole') {
         return { result: { handle: 'term_live', title: 'Builder 1' } }
       }
+      const reply = readBack(method)
+      if (reply) {
+        return reply
+      }
       at.push(Date.now())
       return { result: { send: { handle: 'term_live', accepted: true, bytesWritten: 5 } } }
     })
@@ -188,7 +277,16 @@ describe('board send', () => {
       sends += 1
       return sends === 1
         ? { result: { send: { handle: 'term_live', accepted: true, bytesWritten: 5 } } }
-        : { result: { send: { handle: 'term_live', accepted: false, bytesWritten: 0, refusedReason: 'permission' } } }
+        : {
+            result: {
+              send: {
+                handle: 'term_live',
+                accepted: false,
+                bytesWritten: 0,
+                refusedReason: 'permission'
+              }
+            }
+          }
     })
     await expect(
       send([
