@@ -1,7 +1,8 @@
 import type { JarvisAskResult } from '../../shared/speech-types'
 import { resolveAdamHermesRuntime } from './adam-hermes-runtime'
 import { readAdamVoiceSession, saveAdamVoiceSession } from './adam-hermes-session'
-import type { AdamHermesTurn, AdamHermesVoiceOptions } from './adam-hermes-voice-types'
+import type { AdamEffort, AdamHermesTurn, AdamHermesVoiceOptions } from './adam-hermes-voice-types'
+import * as hermesVoice from './adam-hermes-voice-types'
 import { contextPercentOf, progressStepOf } from './adam-progress'
 import { compactNow } from './adam-idle-tidy'
 import {
@@ -10,11 +11,6 @@ import {
   type HermesDesktopEvent,
   type HermesRpc
 } from './hermes-desktop-rpc'
-
-export const ADAM_TURN_TIMEOUT_TEXT =
-  'ADAM went too long without answering, so Dobius+ stopped the request. Send your message again.'
-export const ADAM_COMPACTION_TIMEOUT_TEXT =
-  'ADAM was tidying his memory for much longer than usual, so Dobius+ stopped the request. Send your message again.'
 
 /** One voice conversation under Adam's real profile, independent of the open TUI and Telegram. */
 export class AdamHermesVoice {
@@ -26,10 +22,11 @@ export class AdamHermesVoice {
   private turn: AdamHermesTurn | null = null
   private tidying: Promise<unknown> | null = null
   private context: number | null = null
+  private readonly effort = new hermesVoice.Effort()
 
   constructor(private readonly options: AdamHermesVoiceOptions) {}
 
-  ask(raw: string): Promise<JarvisAskResult> {
+  ask(raw: string, effort?: AdamEffort): Promise<JarvisAskResult> {
     const text = raw.trim()
     if (!text || text.length > 16_000) {
       return Promise.resolve({ kind: 'error', text: 'Voice request is empty or too long.' })
@@ -41,12 +38,9 @@ export class AdamHermesVoice {
       const turn: AdamHermesTurn = { resolve, compacting: false }
       this.armTimer(turn)
       this.turn = turn
-      void this.submit(text, turn).catch(() => {
+      void this.submit(text, turn, effort).catch(() => {
         if (this.turn === turn) {
-          this.finish({
-            kind: 'error',
-            text: 'Could not connect to Adam’s Hermes profile. Check that Hermes and the adam profile are installed and signed in.'
-          })
+          this.finish({ kind: 'error', text: hermesVoice.ADAM_UNREACHABLE_TEXT })
           this.cancel()
         }
       })
@@ -94,7 +88,9 @@ export class AdamHermesVoice {
       () => {
         this.finish({
           kind: 'error',
-          text: turn.compacting ? ADAM_COMPACTION_TIMEOUT_TEXT : ADAM_TURN_TIMEOUT_TEXT
+          text: turn.compacting
+            ? hermesVoice.ADAM_COMPACTION_TIMEOUT_TEXT
+            : hermesVoice.ADAM_TURN_TIMEOUT_TEXT
         })
         this.cancel()
       },
@@ -141,7 +137,7 @@ export class AdamHermesVoice {
     await this.retiring
   }
 
-  private async submit(text: string, turn: AdamHermesTurn): Promise<void> {
+  private async submit(text: string, turn: AdamHermesTurn, effort?: AdamEffort): Promise<void> {
     await this.ensureSession()
     if (this.tidying) {
       // Why wait: an idle tidy is still compacting; the turn gets its budget.
@@ -152,6 +148,7 @@ export class AdamHermesVoice {
     if (this.turn !== turn) {
       return
     }
+    await this.effort.apply(this.rpc!, this.sessionId!, effort)
     await this.rpc!.request('prompt.submit', { session_id: this.sessionId, text })
   }
 

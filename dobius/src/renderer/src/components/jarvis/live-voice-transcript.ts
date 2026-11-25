@@ -17,6 +17,9 @@ const HANG_UP =
   /^(?:(?:ok|okay|alright|thanks|thank you) )?(?:adam )?(?:hang up|end (?:the )?call|good ?bye|bye|that's all for now|that is all for now)(?: (?:adam|now|please|thanks|for now))*$/
 
 /** Carson asked to drop what ADAM is doing ("stop", "never mind"). */
+/** Marks a long silence in Carson's words; live-voice-message.ts tells ADAM what it means. */
+export const LIVE_PAUSE_MARK = ' (long pause) '
+
 export function isStopIntent(said: string): boolean {
   return STOP.test(normalize(said))
 }
@@ -114,6 +117,13 @@ export class LiveTranscript {
     this.flush()
     this.replyOwedAt = null
     this.replyStarted = false
+  }
+
+  /** A long silence inside Carson's words (LIVE_PAUSE_MARK). */
+  markPause(): void {
+    if (this.input.trim() && !this.input.endsWith(LIVE_PAUSE_MARK)) {
+      this.input = `${this.input.trimEnd()}${LIVE_PAUSE_MARK}`
+    }
   }
 
   /** What Carson has said that no request has taken yet. */

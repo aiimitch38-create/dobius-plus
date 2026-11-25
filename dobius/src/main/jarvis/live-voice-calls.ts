@@ -219,6 +219,8 @@ export class LiveVoiceCalls {
     const isCurrent = (): boolean =>
       this.ownerId === ownerId && this.callToken === callToken && this.stopGeneration === generation
     const windowLines = callLinesOf(raw.callLines)
+    // Why now: what was on screen when Carson asked, not after any wait below.
+    const lookingAt = this.deps.lookingAt()
     const timing = {
       outcome: 'error',
       quickMs: null as number | null,
@@ -245,7 +247,6 @@ export class LiveVoiceCalls {
       // Why wait, not refuse: Carson's second request goes in line behind the
       // first (or a typed Board turn) instead of being dropped. One waits; a
       // third is refused. It never cancels or interrupts ADAM.
-      const lookingAt = this.deps.lookingAt()
       if (this.delegation || this.deps.isAdamBusy()) {
         const free = this.queued ? false : await this.waitForAdam(isCurrent)
         if (!isCurrent()) {

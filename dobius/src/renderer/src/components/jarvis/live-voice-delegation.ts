@@ -1,4 +1,5 @@
 import {
+  LIVE_BUSY_TEXT,
   LIVE_DELEGATION_SETTLE_MAX_MS,
   LIVE_DELEGATION_SETTLE_MS,
   LIVE_MAX_PENDING_DELEGATIONS,
@@ -75,6 +76,12 @@ export class LiveDelegations {
   async run(delegationId: string | null): Promise<void> {
     const host = this.host
     if (this.pending >= LIVE_MAX_PENDING_DELEGATIONS) {
+      // Why say so and save the words: a silent return left them buffered, to be
+      // glued onto the next request. Words an earlier request still waits for stay.
+      if (this.waitingForWords === 0) {
+        host.transcript.flush()
+      }
+      host.send(commentaryEvent(LIVE_BUSY_TEXT, delegationId))
       return
     }
     const generation = host.generation()
@@ -122,11 +129,7 @@ export class LiveDelegations {
         return
       }
       host.requestStarted()
-      const result = await host.link.delegate(
-        request,
-        host.transcript.recentLines(),
-        delegationId
-      )
+      const result = await host.link.delegate(request, host.transcript.recentLines(), delegationId)
       const say = result.ok ? result.speak : LIVE_UNREACHABLE_TEXT
       if (isCurrent() && say) {
         // ADAM's answer is already in his thread (askAdam wrote it).

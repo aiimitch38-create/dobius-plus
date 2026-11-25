@@ -58,7 +58,8 @@ export const LIVE_CONNECT_TIMEOUT_MS = 20_000
 // Why 3: one running, one waiting in line (main allows one), and one quick
 // answer ("how many terminals?") that main answers without ADAM.
 export const LIVE_MAX_PENDING_DELEGATIONS = 3
-// ponytail: a fixed gap; a pause this long ends what Carson was saying.
+// ponytail: a fixed gap marks a pause for ADAM; it never splits the words, so a
+// shorter break between side talk and a request still reaches him joined.
 export const LIVE_SIDE_TALK_GAP_MS = 6_000
 // - REPORT_QUIET: a conductor report waits until Carson has been quiet this long,
 //   so ADAM never starts talking into the gap between two of his phrases.
@@ -72,6 +73,7 @@ export const LIVE_PROGRESS_AFTER_SPEECH_MS = 30_000
 export const LIVE_PROGRESS_MIN_GAP_MS = 2 * 60_000
 
 export const LIVE_NOT_HEARD_TEXT = 'Sorry, I did not catch that. Could you say it again?'
+export const LIVE_BUSY_TEXT = "I'm still on the last few things. Ask me again in a moment."
 export const LIVE_UNREACHABLE_TEXT = "I couldn't get that through just now. Try again in a moment."
 export const LIVE_DROPPED_TEXT = 'The live call dropped. Press the orb to call again.'
 

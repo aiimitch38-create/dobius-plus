@@ -2,11 +2,8 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  ADAM_COMPACTION_TIMEOUT_TEXT,
-  ADAM_TURN_TIMEOUT_TEXT,
-  AdamHermesVoice
-} from './adam-hermes-voice'
+import { AdamHermesVoice } from './adam-hermes-voice'
+import { ADAM_COMPACTION_TIMEOUT_TEXT, ADAM_TURN_TIMEOUT_TEXT } from './adam-hermes-voice-types'
 import type { AdamHermesRuntime } from './adam-hermes-runtime'
 import {
   HermesDesktopRpc,
@@ -90,6 +87,25 @@ describe('Adam Hermes voice session', () => {
       profileHome: runtime.profileHome,
       sessionId: 'owned-session'
     })
+  })
+
+  it('sets the effort for this session only, before the turn, and only when it changes', async () => {
+    const turn = async (text: string, effort: 'low' | 'high', count: number): Promise<void> => {
+      const answer = client.ask(text, effort)
+      await submitted(count)
+      complete()
+      await answer
+    }
+    await turn('quick one', 'low', 1)
+    await turn('another', 'low', 2)
+    await turn('think hard', 'high', 3)
+    const methods = request.mock.calls.map(([method]) => method)
+    const sets = request.mock.calls.filter(([method]) => method === 'config.set')
+    expect(sets.map(([, params]) => params)).toEqual([
+      { session_id: 'voice-1', key: 'reasoning', value: 'low' },
+      { session_id: 'voice-1', key: 'reasoning', value: 'high' }
+    ])
+    expect(methods.indexOf('config.set')).toBeLessThan(methods.indexOf('prompt.submit'))
   })
 
   it('resumes only its saved voice session, not the most recent TUI or Telegram session', async () => {
@@ -297,7 +313,12 @@ describe('Adam Hermes voice: context compaction', () => {
 
   it('times out an ordinary turn with plain words', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    client = new AdamHermesVoice({ sessionFile, runtime: () => runtime, connect, turnTimeoutMs: 1_000 })
+    client = new AdamHermesVoice({
+      sessionFile,
+      runtime: () => runtime,
+      connect,
+      turnTimeoutMs: 1_000
+    })
     const pending = client.ask('hello')
     await submitted()
     await vi.advanceTimersByTimeAsync(1_001)

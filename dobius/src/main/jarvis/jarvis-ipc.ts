@@ -135,7 +135,7 @@ export function askAdam(text: string, options: AdamAskOptions): ReturnType<AdamC
     const broadcast = createBroadcastPort()
     adamConversation = new AdamConversation(
       {
-        ask: (prompt) => withAdamActivity(() => getAdamVoice().ask(prompt)),
+        ask: (prompt, effort) => withAdamActivity(() => getAdamVoice().ask(prompt, effort)),
         isCompacting: () => adamCompacting
       },
       async (event) => {

@@ -250,20 +250,19 @@ describe('delegation bridge', () => {
 })
 
 describe('transcripts in the ADAM thread', () => {
-  it('words left unanswered before a long silence are not glued onto the next request', async () => {
+  it("a long silence inside Carson's words is marked for ADAM, never cut off", async () => {
     const call = makeCall()
     await connected(call)
     const emit = (type: string, delta: string): void =>
       peer().channel.emit({ type: `session.${type}_transcript.delta`, delta })
-    emit('input', 'John, delete those old tasks.')
+    emit('input', 'Do not edit any files, just')
     await vi.advanceTimersByTimeAsync(10_000)
-    emit('input', 'How many terminals are open?')
+    emit('input', 'review the code.')
     peer().channel.emit({ type: 'session.delegation.created' })
     await vi.advanceTimersByTimeAsync(600)
     expect(api.liveDelegate).toHaveBeenCalledWith(
       expect.objectContaining({
-        request: 'How many terminals are open?',
-        callLines: ['Carson: John, delete those old tasks.']
+        request: 'Do not edit any files, just (long pause) review the code.'
       })
     )
   })
@@ -704,6 +703,20 @@ describe('review round 2', () => {
     await vi.advanceTimersByTimeAsync(5_000)
     expect(api.liveDelegate).not.toHaveBeenCalled()
     expect(said()).toContain('Sorry, I did not catch that. Could you say it again?')
+  })
+
+  it('a request past the pending limit is answered "busy" and its words are not carried over', async () => {
+    const call = makeCall()
+    await connected(call)
+    for (const words of ['one', 'two', 'three', 'four']) {
+      peer().channel.emit({ type: 'session.input_transcript.delta', delta: words })
+      peer().channel.emit({ type: 'session.delegation.created' })
+      await vi.advanceTimersByTimeAsync(600)
+    }
+    expect(api.liveDelegate).toHaveBeenCalledTimes(3)
+    expect(said()).toContain("I'm still on the last few things. Ask me again in a moment.")
+    peer().channel.emit({ type: 'session.input_transcript.delta', delta: 'five' })
+    expect(call['transcript'].peekInput()).toBe('five')
   })
 
   it('ADAM’s spoken answer is not saved again after Carson talks over the filler', async () => {

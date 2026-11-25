@@ -27,3 +27,41 @@ export type AdamHermesTurn = {
   timer?: ReturnType<typeof setTimeout>
   compacting: boolean
 }
+
+/**
+ * How hard ADAM thinks on one turn (Hermes /reasoning words). Why two: a live
+ * call needs a fast answer; typed Board work and scheduled jobs a careful one.
+ */
+export type AdamEffort = 'low' | 'high'
+
+export function adamEffortFor(source: string): AdamEffort {
+  return source === 'voice' ? 'low' : 'high'
+}
+
+export const ADAM_TURN_TIMEOUT_TEXT =
+  'ADAM went too long without answering, so Dobius+ stopped the request. Send your message again.'
+export const ADAM_UNREACHABLE_TEXT =
+  'Could not connect to Adam’s Hermes profile. Check that Hermes and the adam profile are installed and signed in.'
+export const ADAM_COMPACTION_TIMEOUT_TEXT =
+  'ADAM was tidying his memory for much longer than usual, so Dobius+ stopped the request. Send your message again.'
+
+/**
+ * ADAM's /reasoning word for one Hermes session, sent only when it changes.
+ * Why per turn: voice and the Board share one session (adamEffortFor).
+ * Session-scoped: Hermes refuses an unknown session instead of going global.
+ */
+export class Effort {
+  private sent: string | null = null
+
+  async apply(rpc: HermesRpc, sessionId: string, effort?: AdamEffort): Promise<void> {
+    const key = `${sessionId}:${effort}`
+    if (!effort || key === this.sent) {
+      return
+    }
+    const params = { session_id: sessionId, key: 'reasoning', value: effort }
+    await rpc.request('config.set', params, 2_000).then(
+      () => (this.sent = key),
+      () => undefined
+    )
+  }
+}

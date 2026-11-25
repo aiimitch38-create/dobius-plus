@@ -239,14 +239,14 @@ export class LiveVoiceCall {
         this.settleState()
         return
       case 'input':
-        // Why: words the voice let pass (side talk, a video) must not be glued
-        // onto the next request; after a long silence they become call context.
+        // Why mark, not split: after a long silence the earlier words may be side
+        // talk, or the first half of a sentence; ADAM gets both and the marker.
         if (
           !this.delegations.awaitingWords &&
           this.now() - this.lastInputAt > LIVE_SIDE_TALK_GAP_MS &&
           this.transcript.peekInput() !== ''
         ) {
-          this.transcript.flush()
+          this.transcript.markPause()
         }
         this.transcript.addInput(event.delta, this.delegations.awaitingWords)
         this.lastInputAt = this.now()
