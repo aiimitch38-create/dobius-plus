@@ -20,6 +20,7 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const isOpen = activeModal === 'confirm-remove-folder'
   const repoId = typeof modalData.repoId === 'string' ? modalData.repoId : ''
   const displayName = typeof modalData.displayName === 'string' ? modalData.displayName : ''
+  const fromMainCheckout = modalData.fromMainCheckout === true
 
   const handleConfirm = useCallback(() => {
     if (repoId) {
@@ -45,6 +46,13 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
             {translate('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')}
           </DialogTitle>
           <DialogDescription className="text-xs">
+            {/* Why (2026-11-25): deleting the main chip removed the whole project by surprise. */}
+            {fromMainCheckout
+              ? `${translate(
+                  'sidebar.removeFolder.mainCheckout',
+                  'This is the project’s main folder, not a separate workspace. Removing it removes the whole project and all of its workspaces from Dobius+.'
+                )} `
+              : null}
             {translate(
               'auto.components.sidebar.RemoveFolderDialog.e62415c3d0',
               'This only removes'

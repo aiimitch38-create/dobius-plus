@@ -187,6 +187,8 @@ export function activateAndRevealFolderWorkspace(
     sidebarRevealBehavior?: PendingSidebarWorktreeReveal['behavior']
     startup?: WorktreeStartupPayload
     runtimeEnvironmentId?: string | null
+    /** Stay on the Board when a room tab is picked there. */
+    keepView?: boolean
   }
 ): ActivateAndRevealResult | false {
   const state = useAppStore.getState()
@@ -214,7 +216,7 @@ export function activateAndRevealFolderWorkspace(
     return false
   }
 
-  if (state.activeView !== 'terminal') {
+  if (state.activeView !== 'terminal' && opts?.keepView !== true) {
     state.setActiveView('terminal')
   }
 

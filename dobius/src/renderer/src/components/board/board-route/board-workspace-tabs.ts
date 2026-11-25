@@ -1,4 +1,7 @@
 import type { BoardWorkspaceTab } from '../board-chrome/BoardTopBar'
+import type { FolderWorkspace } from '../../../../../shared/types'
+import { folderWorkspaceKey } from '../../../../../shared/workspace-scope'
+import { areRuntimePathsEqual } from '../../../../../shared/worktree-ownership'
 
 export type BoardWorkspaceSource = {
   id: string
@@ -38,4 +41,45 @@ export function boardWorkspaceTabs(
       count: consoleCountByWorktree[w.id] ?? 0,
       ...(w.purpose ? { purpose: w.purpose } : {})
     }))
+}
+
+export type BoardRoomSource = Pick<
+  FolderWorkspace,
+  'id' | 'name' | 'folderPath' | 'comment' | 'isArchived' | 'createdAt' | 'purpose'
+>
+
+/** The project whose folder a room sits on, so the Board keeps its tabs while a room is open. */
+export function repoIdForRoom<R extends { id: string; path: string }>(
+  room: Pick<FolderWorkspace, 'folderPath'> | undefined,
+  repos: readonly R[]
+): string | null {
+  return room ? (repos.find((r) => areRuntimePathsEqual(r.path, room.folderPath))?.id ?? null) : null
+}
+
+/**
+ * Rooms (folder workspaces on the project's own folder) as top tabs, after the worktree tabs.
+ * Why matched by folder path, not repo id (Carson, 2026-11-25): removing and re-adding a project
+ * gives it a new id, and the rooms must survive that.
+ */
+export function boardRoomTabs(
+  rooms: readonly BoardRoomSource[],
+  repoPath: string | null | undefined,
+  consoleCountByWorktree: Readonly<Record<string, number>>
+): BoardWorkspaceTab[] {
+  if (!repoPath) {
+    return []
+  }
+  return rooms
+    .filter((r) => !r.isArchived && areRuntimePathsEqual(r.folderPath, repoPath))
+    .sort((a, b) => a.createdAt - b.createdAt)
+    .map((r) => {
+      const id = folderWorkspaceKey(r.id)
+      return {
+        id,
+        name: r.name.trim() || id,
+        count: consoleCountByWorktree[id] ?? 0,
+        ...(r.purpose ? { purpose: r.purpose } : {}),
+        ...(r.comment.trim() ? { description: r.comment.trim() } : {})
+      }
+    })
 }

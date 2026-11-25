@@ -267,7 +267,8 @@ describe('runWorktreeBatchDelete', () => {
     expect(mocks.state.removeWorktree).not.toHaveBeenCalled()
     expect(mocks.state.openModal).toHaveBeenCalledWith('confirm-remove-folder', {
       repoId: 'repo-1',
-      displayName: 'dobius'
+      displayName: 'dobius',
+      fromMainCheckout: true
     })
   })
 

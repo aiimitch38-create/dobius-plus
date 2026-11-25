@@ -2,7 +2,12 @@ import { useCallback, useMemo } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/confirmation-dialog'
 import { translate } from '@/i18n/i18n'
-import { activateAndRevealWorktree } from '@/lib/worktree-activation'
+import {
+  activateAndRevealFolderWorkspace,
+  activateAndRevealWorktree
+} from '@/lib/worktree-activation'
+import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
+import { createBoardRoom } from './create-board-room'
 import { useAppStore } from '@/store'
 import { getBoard } from '@/store/slices/board'
 import type { BoardTopBarProps } from '../board-chrome/BoardTopBar'
@@ -77,16 +82,21 @@ export function useBoardTopBarProps(
       workspaces,
       activeWorkspaceId: worktreeId,
       onSelectWorkspace: (id) => {
-        activateAndRevealWorktree(id, { keepView: true })
+        const scope = parseWorkspaceKey(id)
+        if (scope?.type === 'folder') {
+          activateAndRevealFolderWorkspace(scope.folderWorkspaceId, { keepView: true })
+        } else {
+          activateAndRevealWorktree(id, { keepView: true })
+        }
       },
       onRenameWorkspace: (id, name) => {
-        void useAppStore.getState().updateWorktreeMeta(id, { displayName: name })
+        const scope = parseWorkspaceKey(id)
+        const store = useAppStore.getState()
+        void (scope?.type === 'folder'
+          ? store.updateFolderWorkspace(scope.folderWorkspaceId, { name })
+          : store.updateWorktreeMeta(id, { displayName: name }))
       },
-      onAddWorkspace: () =>
-        useAppStore.getState().openModal('new-workspace-composer', {
-          ...(repoId ? { initialRepoId: repoId } : {}),
-          telemetrySource: 'sidebar'
-        }),
+      onCreateWorkspace: (name, description) => createBoardRoom(repoId, name, description),
       onBackToHome: () => useAppStore.getState().setActiveView('home'),
       liveCount: live,
       needsYouCount: needsYou,

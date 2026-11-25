@@ -25,6 +25,7 @@ import { BoardRailButton } from './BoardRailButton'
 import { BoardUsagePanel } from './BoardUsagePanel'
 import { BoardUsagePill as UsagePillButton } from './BoardUsagePill'
 import { BoardWorkspaceTabButton, type BoardWorkspaceTab } from './BoardWorkspaceTabButton'
+import { NewWorkspaceDialog } from './NewWorkspaceDialog'
 import {
   BOARD_FLOATING_PANEL_CLASS,
   BOARD_PILL_BUTTON_CLASS
@@ -46,7 +47,8 @@ export type BoardTopBarProps = {
   activeWorkspaceId: string | null
   onSelectWorkspace: (id: string) => void
   onRenameWorkspace: (id: string, name: string) => void
-  onAddWorkspace: () => void
+  /** New workspace pop-up: makes a room on the project folder (never a git worktree). */
+  onCreateWorkspace: (name: string, description: string) => Promise<void>
   /** "Back to home": the Board-look Home screen. */
   onBackToHome: () => void
   liveCount: number
@@ -75,7 +77,7 @@ export function BoardTopBar({
   activeWorkspaceId,
   onSelectWorkspace,
   onRenameWorkspace,
-  onAddWorkspace,
+  onCreateWorkspace,
   onBackToHome,
   liveCount,
   needsYouCount,
@@ -89,6 +91,7 @@ export function BoardTopBar({
 }: BoardTopBarProps): React.JSX.Element {
   const [usageOpen, setUsageOpen] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [newWorkspaceOpen, setNewWorkspaceOpen] = useState(false)
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set())
   const groups = useMemo(() => groupByWorkspacePurpose(workspaces), [workspaces])
   // Why: the strip stays flat (today's look) until a workspace carries a purpose;
@@ -258,7 +261,7 @@ export function BoardTopBar({
             label={translate('board.topBar.addWorkspace', 'New workspace')}
             tooltipSide="bottom"
             className="size-[27px] shrink-0"
-            onClick={onAddWorkspace}
+            onClick={() => setNewWorkspaceOpen(true)}
           >
             <Plus />
           </BoardRailButton>
@@ -320,6 +323,11 @@ export function BoardTopBar({
         />
       </div>
       <SidebarFeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
+      <NewWorkspaceDialog
+        open={newWorkspaceOpen}
+        onOpenChange={setNewWorkspaceOpen}
+        onCreate={onCreateWorkspace}
+      />
     </>
   )
 }

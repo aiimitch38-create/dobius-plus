@@ -244,7 +244,8 @@ export function runWorktreeDelete(worktreeId: string): void {
     // remove the owning project from Dobius+ without deleting disk contents.
     state.openModal('confirm-remove-folder', {
       repoId: target.repoId,
-      displayName: repo?.displayName ?? target.displayName
+      displayName: repo?.displayName ?? target.displayName,
+      fromMainCheckout: true
     })
     return
   }

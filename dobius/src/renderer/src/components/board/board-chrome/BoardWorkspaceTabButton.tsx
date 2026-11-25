@@ -8,6 +8,8 @@ export type BoardWorkspaceTab = {
   count?: number
   /** Purpose label (Features / Backend / …); absent → the "Other" group. */
   purpose?: string
+  /** What the room is for, shown on hover. */
+  description?: string
 }
 
 type BoardWorkspaceTabButtonProps = {
@@ -68,7 +70,11 @@ export function BoardWorkspaceTabButton({
       type="button"
       role="tab"
       aria-selected={active}
-      title={translate('board.topBar.renameHint', 'Double-click to rename')}
+      title={
+        workspace.description
+          ? `${workspace.description}\n${translate('board.topBar.renameHint', 'Double-click to rename')}`
+          : translate('board.topBar.renameHint', 'Double-click to rename')
+      }
       onClick={() => onSelect(workspace.id)}
       onDoubleClick={() => {
         setValue(workspace.name)

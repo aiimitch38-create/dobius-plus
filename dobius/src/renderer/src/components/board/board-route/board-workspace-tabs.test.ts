@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { boardWorkspaceTabs } from './board-workspace-tabs'
+import {
+  boardRoomTabs,
+  boardWorkspaceTabs,
+  repoIdForRoom,
+  type BoardRoomSource
+} from './board-workspace-tabs'
 
 describe('boardWorkspaceTabs', () => {
   it('drops archived worktrees, orders by sortOrder and falls back to the branch name', () => {
@@ -74,5 +79,50 @@ describe('boardWorkspaceTabs', () => {
     ]
     expect(boardWorkspaceTabs(rows, {}).map((t) => t.id)).toEqual(['main', 'bugs'])
     expect(boardWorkspaceTabs(rows, {}, 'lead').map((t) => t.id)).toEqual(['main', 'bugs', 'lead'])
+  })
+})
+
+describe('boardRoomTabs', () => {
+  const room = (id: string, extra: Partial<BoardRoomSource> = {}): BoardRoomSource => ({
+    id,
+    name: id.toUpperCase(),
+    folderPath: '/code/app',
+    comment: '',
+    isArchived: false,
+    createdAt: 1,
+    ...extra
+  })
+
+  it('shows only live rooms on the project folder, oldest first, with their description', () => {
+    const tabs = boardRoomTabs(
+      [
+        room('b', { createdAt: 2, comment: ' Bugs go here ' }),
+        room('a'),
+        room('other', { folderPath: '/code/elsewhere' }),
+        room('gone', { isArchived: true })
+      ],
+      '/code/app/',
+      { 'folder:b': 3 }
+    )
+    expect(tabs).toEqual([
+      { id: 'folder:a', name: 'A', count: 0 },
+      { id: 'folder:b', name: 'B', count: 3, description: 'Bugs go here' }
+    ])
+  })
+
+  it('shows nothing without a project folder', () => {
+    expect(boardRoomTabs([room('a')], null, {})).toEqual([])
+  })
+})
+
+describe('repoIdForRoom', () => {
+  it('finds the project by folder path, so a re-added project still matches', () => {
+    const repos = [
+      { id: 'old', path: '/code/x' },
+      { id: 'new-id', path: '/code/app' }
+    ]
+    expect(repoIdForRoom({ folderPath: '/code/app' }, repos)).toBe('new-id')
+    expect(repoIdForRoom({ folderPath: '/nope' }, repos)).toBeNull()
+    expect(repoIdForRoom(undefined, repos)).toBeNull()
   })
 })
