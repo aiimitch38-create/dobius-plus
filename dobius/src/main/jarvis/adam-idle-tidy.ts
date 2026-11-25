@@ -10,11 +10,11 @@ import type { HermesRpc } from './hermes-desktop-rpc'
 
 export const ADAM_IDLE_TIDY_AFTER_MS = 10 * 60_000
 export const ADAM_IDLE_TIDY_CHECK_MS = 60_000
-// Why 40 percent: Hermes reports how full the context is (usage.context_percent)
-// but not the share it compacts at. Its built-in default is 50 percent
-// (ContextCompressor threshold_percent); 40 is "near" that default. A profile
-// with a higher threshold just tidies a little early, still while idle.
-export const ADAM_IDLE_TIDY_MIN_PERCENT = 40
+// Why 25 percent: Hermes reports how full the context is (usage.context_percent)
+// but not the share it compacts at. ADAM's profile compacts at 35 percent
+// (compression.threshold 0.35, set 2026-11-24 so each summary is small and
+// fast); 25 is "near" that. A higher threshold just tidies early, still idle.
+export const ADAM_IDLE_TIDY_MIN_PERCENT = 25
 
 /** One idle compaction on an open session; resolves with the new context percent. */
 export async function compactNow(
