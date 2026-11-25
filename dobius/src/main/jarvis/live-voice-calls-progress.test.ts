@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JarvisAskResult, LiveVoiceNotice } from '../../shared/speech-types'
-import { LIVE_OWN_ANSWER_LEAD, LIVE_WORD_FOR_WORD_LEAD, LiveVoiceCalls } from './live-voice-calls'
+import { LiveVoiceCalls } from './live-voice-calls'
+import { LIVE_OWN_ANSWER_LEAD, LIVE_WORD_FOR_WORD_LEAD } from './live-voice-spoken'
 import { LiveVoiceMeter } from './live-voice-meter'
 
 let dir = ''
@@ -31,7 +32,8 @@ function makeCalls(): LiveVoiceCalls {
   })
 }
 
-const progress = (): LiveVoiceNotice[] => notices.filter((notice) => notice.kind === 'adam-progress')
+const progress = (): LiveVoiceNotice[] =>
+  notices.filter((notice) => notice.kind === 'adam-progress')
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'live-progress-'))
@@ -51,7 +53,13 @@ describe('live progress notes (7.13)', () => {
     await vi.waitFor(() => expect(finish).not.toBeNull())
     calls.progress('dobius-command')
     expect(progress()).toEqual([
-      { kind: 'adam-progress', text: '', step: 'dobius-command', callToken: token, delegationId: 'd1' }
+      {
+        kind: 'adam-progress',
+        text: '',
+        step: 'dobius-command',
+        callToken: token,
+        delegationId: 'd1'
+      }
     ])
     finish?.({ kind: 'answer', text: 'All green.' })
     await answer

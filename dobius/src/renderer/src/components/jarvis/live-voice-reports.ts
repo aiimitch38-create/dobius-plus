@@ -95,7 +95,12 @@ export class LiveVoiceReportingCall extends LiveVoiceCall {
       return
     }
     if (notice.kind === 'adam-says') {
-      this.holdAdamSays(notice.text, notice.answer === true, notice.verbatim === true)
+      const answer = notice.answer === true
+      // Why askedAt is required for an answer: without it its age is unknown.
+      if (answer && !(typeof notice.askedAt === 'number' && notice.askedAt >= this.answersAfter)) {
+        return
+      }
+      this.holdAdamSays(notice.text, answer, notice.verbatim === true)
       return
     }
     if (notice.kind !== 'report') {
@@ -121,14 +126,18 @@ export class LiveVoiceReportingCall extends LiveVoiceCall {
     }
   }
 
-  protected override teardown(): void {
-    super.teardown()
+  protected override teardown(reconnecting = false): void {
+    super.teardown(reconnecting)
     this.adamSays = []
     this.dropReports()
     this.progressNotes.reset()
   }
 
+  /** Answers asked before this (a stop or a newer request) are stale on arrival. */
+  private answersAfter = Number.NEGATIVE_INFINITY
+
   protected override dropHeldAnswers(): void {
+    this.answersAfter = this.now()
     this.adamSays = this.adamSays.filter((say) => !say.answer)
   }
 

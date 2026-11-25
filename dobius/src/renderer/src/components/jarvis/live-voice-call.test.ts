@@ -94,7 +94,9 @@ function makeCall(outputLevel?: () => number): LiveVoiceCall {
       getMicrophone: async () => ({ getAudioTracks: () => [track], getTracks: () => [track] }),
       playRemote: () => () => undefined,
       setTimeout: (handler, ms) => setTimeout(handler, ms) as unknown as number,
-      clearTimeout: (timer) => clearTimeout(timer)
+      clearTimeout: (timer) => clearTimeout(timer),
+      // Why the old timings: these tests were written against them.
+      settle: { quietMs: 500, maxMs: 2_000 }
     },
     (snapshot) => snapshots.push(snapshot)
   )
@@ -465,16 +467,38 @@ describe('conductor reports', () => {
         .map((event: { content?: unknown }) => String(event.content))
     const call = makeCall()
     await connected(call)
-    call.notice({ kind: 'adam-says', text: 'Port 8421.', answer: true, verbatim: true })
+    call.notice({
+      kind: 'adam-says',
+      text: 'Port 8421.',
+      answer: true,
+      verbatim: true,
+      askedAt: Date.now()
+    })
     await vi.advanceTimersByTimeAsync(LIVE_REPORT_QUIET_MS * 2 + 600)
     expect(ofType('session.instructions.append')).toEqual([ADAM_SAYS_VERBATIM_INSTRUCTION])
 
     const second = makeCall()
     await connected(second)
-    second.notice({ kind: 'adam-says', text: 'Old answer.', answer: true })
+    second.notice({ kind: 'adam-says', text: 'Old answer.', answer: true, askedAt: Date.now() })
     peer().channel.emit({ type: 'session.input_transcript.delta', delta: 'Stop.' })
     await vi.advanceTimersByTimeAsync(LIVE_REPORT_QUIET_MS * 3)
     expect(ofType('session.thinking.append').join(' ')).not.toContain('Old answer.')
+  })
+
+  it('an answer asked before a "stop" is dropped when it arrives after it', async () => {
+    const call = makeCall()
+    await connected(call)
+    const askedAt = Date.now()
+    await vi.advanceTimersByTimeAsync(10)
+    peer().channel.emit({ type: 'session.input_transcript.delta', delta: 'Stop.' })
+    await vi.advanceTimersByTimeAsync(800)
+    call.notice({ kind: 'adam-says', text: 'Late answer.', answer: true, askedAt })
+    call.notice({ kind: 'adam-says', text: 'No age.', answer: true })
+    await vi.advanceTimersByTimeAsync(LIVE_REPORT_QUIET_MS * 3)
+    const notes = peer()
+      .channel.sent.filter((event: { type?: string }) => event.type === 'session.thinking.append')
+      .map((event: { content?: unknown }) => String(event.content))
+    expect(notes.join(' ')).not.toMatch(/Late answer|No age/)
   })
 
   it('restarts the quiet window on every transcript word, even with a silent mic', async () => {
@@ -601,7 +625,12 @@ describe('reconnect', () => {
     await connected(call)
     peer().channel.emit({ type: 'session.closed', reason: 'expired' })
     expect(call.getSnapshot().state).toBe('connecting')
-    expect(api.liveSessionReport).toHaveBeenCalledWith({ type: 'closed', callToken: 'call-1' })
+    expect(api.liveSessionReport).toHaveBeenCalledWith({
+      type: 'closed',
+      callToken: 'call-1',
+      // Why: a dropped leg (not a hang-up) tells main to keep ADAM's turn.
+      reconnecting: true
+    })
     await vi.advanceTimersByTimeAsync(1_000)
     expect(peers).toHaveLength(2)
     expect(api.liveSessionConnect).toHaveBeenCalledTimes(2)

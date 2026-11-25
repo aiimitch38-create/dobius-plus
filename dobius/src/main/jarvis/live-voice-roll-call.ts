@@ -60,7 +60,7 @@ export function rollCallAnswer(
 }
 
 const PROJECT_LIST =
-  /^how many (?:terminals|terminal tabs|consoles|agents) (?:are|do i have|have i got|do we have)(?: open| running| up)? (?:on|in|for) (?:the )?(.+?)(?: project| folder)?(?: right now| now)?$/
+  /^how many (?:terminals|terminal tabs|consoles) (?:are|do i have|have i got|do we have)(?: open)? (?:on|in|for) (?:the )?(.+?)(?: project| folder)?(?: right now| now)?$/
 
 /** "how many terminals do I have open on Epoxy" → "epoxy"; null when not that question. */
 export function projectListTarget(text: string): string | null {
@@ -68,23 +68,32 @@ export function projectListTarget(text: string): string | null {
   return project && project.length >= 2 ? project : null
 }
 
-const squash = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]/g, '')
+const words = (value: string): string =>
+  value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
 
-/** Terminals whose project folder holds the spoken name, ignoring case, spaces and dashes. */
+/**
+ * Terminals in the spoken project: the folder name exactly, ignoring case and
+ * dashes, or the folder name starting with the spoken words ("epoxy" for
+ * "epoxy-it-right"). Why not a substring: "shop" must not count "photoshop".
+ */
 export function terminalsInProject(
   terminals: readonly QuickTerminal[],
   spoken: string
 ): QuickTerminal[] {
-  const want = squash(spoken)
-  return want.length < 2
-    ? []
-    : terminals.filter((terminal) => terminal.project && squash(terminal.project).includes(want))
-}
-
-// Why no "can you" here: normalizeRequest already cut it.
-const CAN_SEE = /^(?:see|check)\s+(.+?)(?:'s)?\s+(?:terminal|tab|console)(?: right now| now)?$/
-
-/** "can you see Slate's terminal" → "slate"; read like "what is Slate doing". */
-export function canYouSeeTarget(text: string): string | null {
-  return CAN_SEE.exec(text)?.[1]?.trim() ?? null
+  const want = words(spoken)
+  if (want.length < 2) {
+    return []
+  }
+  const exact = terminals.filter((terminal) => terminal.project && words(terminal.project) === want)
+  if (exact.length > 0) {
+    return exact
+  }
+  const prefixed = terminals.filter(
+    (terminal) => terminal.project && words(terminal.project).startsWith(`${want} `)
+  )
+  // Why one folder only: two folders starting the same way is ADAM's to sort out.
+  return new Set(prefixed.map((terminal) => terminal.project)).size === 1 ? prefixed : []
 }

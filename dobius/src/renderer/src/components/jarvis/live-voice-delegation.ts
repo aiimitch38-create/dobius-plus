@@ -26,6 +26,7 @@ export type DelegationHost = {
   stopped: () => void
   /** A new request goes to ADAM: an older answer kept from a dropped leg is stale. */
   requestStarted: () => void
+  settleTimes?: { quietMs: number; maxMs: number }
 }
 
 /**
@@ -95,8 +96,9 @@ export class LiveDelegations {
       const startedAt = host.now()
       const waiting = (): boolean =>
         host.transcript.peekInput() === '' ||
-        host.now() - host.lastInputAt() < LIVE_DELEGATION_SETTLE_MS
-      while (waiting() && host.now() - startedAt < LIVE_DELEGATION_SETTLE_MAX_MS) {
+        host.now() - host.lastInputAt() < (host.settleTimes?.quietMs ?? LIVE_DELEGATION_SETTLE_MS)
+      const maxMs = host.settleTimes?.maxMs ?? LIVE_DELEGATION_SETTLE_MAX_MS
+      while (waiting() && host.now() - startedAt < maxMs) {
         await host.timers.sleep(100)
         if (!isCurrent()) {
           return

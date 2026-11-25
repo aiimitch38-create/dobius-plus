@@ -46,8 +46,10 @@ export const LIVE_SPEAKING_QUIET_MS = 900
 export const LIVE_SPEAKING_SILENCE_MS = 1_000
 export const LIVE_SPEAKING_POLL_MS = 100
 export const LIVE_OUTPUT_AUDIBLE_LEVEL = 0.03
-export const LIVE_DELEGATION_SETTLE_MS = 500
-export const LIVE_DELEGATION_SETTLE_MAX_MS = 2_000
+// Why 1.2 s and 4 s: Carson pauses mid-sentence; at 0.5 s a request was sent
+// in pieces ("just look over a" / "brand" / "bible").
+export const LIVE_DELEGATION_SETTLE_MS = 1_200
+export const LIVE_DELEGATION_SETTLE_MAX_MS = 4_000
 export const LIVE_INTENT_SETTLE_MS = 700
 export const LIVE_HANG_UP_GRACE_MS = 2_500
 export const LIVE_CAP_HANG_UP_GRACE_MS = 4_000
@@ -125,6 +127,8 @@ export type LiveVoiceCallDeps = {
   setTimeout?: (handler: () => void, ms: number) => number
   clearTimeout?: (timer: number) => void
   now?: () => number
+  /** How long Carson must be quiet before a request is taken, and the most it waits (tests). */
+  settle?: { quietMs: number; maxMs: number }
 }
 
 /** One open WebRTC leg of a call. */

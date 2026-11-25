@@ -18,7 +18,6 @@ import { matchTerminals, whichOneQuestion, type QuickTerminal } from './live-voi
 import { lastOutputLine, looksSecret, shortForSpeech } from './live-voice-terminal-text'
 import type { ConductorJob } from './adam-conductor-types'
 import {
-  canYouSeeTarget,
   isRollCall,
   projectListTarget,
   rollCallAnswer,
@@ -260,11 +259,7 @@ export function matchQuickHand(request: string): QuickIntent | null {
   if (isRollCall(text)) {
     return { hand: 'roll-call' }
   }
-  const seen = canYouSeeTarget(text)
-  const seenTarget = seen ? cleanTarget(seen) : null
-  if (seenTarget) {
-    return { hand: 'read-terminal', target: seenTarget, exact: false }
-  }
+
   if (USAGE_WORDS.test(text) && USAGE_PATTERNS.some((pattern) => pattern.test(text))) {
     return { hand: 'usage', today: /\btoday\b/.test(text) }
   }
@@ -334,8 +329,12 @@ async function runIntent(
       // Why null on no match: a misheard project name ("Epoxia") is ADAM's to sort out.
       const terminals = intent.project ? terminalsInProject(list.terminals, intent.project) : list.terminals
       const truncated = list.truncated
-      if (intent.project && terminals.length === 0) {
-        return null
+      if (intent.project) {
+        // Why a count only: terminal titles are not checked names, and none
+        // may reach the voice model from this new path.
+        const at = truncated ? 'At least ' : ''
+        const n = terminals.length
+        return n === 0 ? null : `${at}${n === 1 ? 'One terminal is' : `${n} terminals are`} open there.`
       }
       if (terminals.length === 0) {
         return 'No terminals are open.'

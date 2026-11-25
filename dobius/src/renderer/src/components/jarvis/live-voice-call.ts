@@ -76,7 +76,8 @@ export class LiveVoiceCall {
       send: (data) => this.send(data),
       settle: () => this.settleState(),
       stopped: () => this.dropHeldAnswers(),
-      requestStarted: () => this.dropHeldAnswers()
+      requestStarted: () => this.dropHeldAnswers(),
+      settleTimes: deps.settle
     })
     this.reconnect = new LiveReconnectPolicy({
       timers: this.timers,

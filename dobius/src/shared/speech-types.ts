@@ -224,6 +224,8 @@ export type LiveVoiceNotice =
       answer?: boolean
       /** The answer must be said word for word (the "Read ADAM's facts word for word" setting). */
       verbatim?: boolean
+      /** When Carson asked (ms since epoch): a stop or a newer request after it makes the answer stale. */
+      askedAt?: number
     }
 
 /** Session events the window reports to main's spend meter. */

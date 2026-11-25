@@ -114,7 +114,9 @@ describe('a live call with ADAM progress notices', () => {
       getMicrophone: async () => ({ getAudioTracks: () => [track], getTracks: () => [track] }),
       playRemote: () => () => undefined,
       setTimeout: (handler, ms) => setTimeout(handler, ms) as unknown as number,
-      clearTimeout: (timer) => clearTimeout(timer)
+      clearTimeout: (timer) => clearTimeout(timer),
+      // Why the old timings: these tests were written against them.
+      settle: { quietMs: 500, maxMs: 2_000 }
     })
     replies = []
     void call.start()

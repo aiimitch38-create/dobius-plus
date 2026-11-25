@@ -10,12 +10,13 @@ import { logLiveVoiceProblem } from './live-voice-log'
 import { LiveQuickTurns } from './live-voice-quick-turns'
 import { LIVE_METER_TICK_MS } from './live-voice-meter'
 import { liveVoiceFailure } from './openai-live-session'
-import { LiveReconnectHold } from './live-voice-reconnect-hold'
+import { LiveReconnectHold, waitUntilFree } from './live-voice-reconnect-hold'
 import {
   LIVE_CAP_FORCE_END_MS,
   LIVE_CAP_REACHED_TEXT,
   LIVE_CAP_WARNING_TEXT,
   LIVE_SETUP_RESERVE_SEC,
+  LIVE_QUEUE_WAIT_MS,
   LIVE_STILL_WORKING_TEXT,
   type LiveVoiceCallsDeps,
   SETUP_NOT_BILLED
@@ -29,23 +30,6 @@ import {
   liveTranscriptRow,
   liveVoiceMessage
 } from './live-voice-message'
-
-export {
-  LIVE_OWN_ANSWER_LEAD,
-  LIVE_SPOKEN_MAX_CHARS,
-  LIVE_WORD_FOR_WORD_LEAD,
-  speakableReply
-} from './live-voice-spoken'
-export { callLinesOf, liveVoiceMessage } from './live-voice-message'
-export { LIVE_RECONNECT_GRACE_MS } from './live-voice-reconnect-hold'
-export {
-  LIVE_CAP_FORCE_END_MS,
-  LIVE_CAP_REACHED_TEXT,
-  LIVE_CAP_WARNING_TEXT,
-  LIVE_SETUP_RESERVE_SEC,
-  LIVE_STILL_WORKING_TEXT,
-  type LiveVoiceCallsDeps
-} from './live-voice-calls-types'
 
 const LIVE_REQUEST_MAX_CHARS = 4_000
 
@@ -72,6 +56,7 @@ export class LiveVoiceCalls {
   private readonly log: (source: string, text: string) => void
   private readonly progressNotes: AdamProgressThrottle
   private readonly reconnectHold: LiveReconnectHold
+  private queued = false
 
   constructor(private readonly deps: LiveVoiceCallsDeps) {
     this.log = deps.log ?? logLiveVoiceProblem
@@ -257,11 +242,18 @@ export class LiveVoiceCalls {
           return quick.result
         }
       }
-      // Why refuse here, before asking: a second spoken request while ADAM
-      // works (or while a typed Board turn runs) must not cancel or queue.
+      // Why wait, not refuse: Carson's second request goes in line behind the
+      // first (or a typed Board turn) instead of being dropped. One waits; a
+      // third is refused. It never cancels or interrupts ADAM.
       if (this.delegation || this.deps.isAdamBusy()) {
-        timing.outcome = 'busy'
-        return { ok: true, kind: 'error', speak: LIVE_STILL_WORKING_TEXT }
+        const free = this.queued ? false : await this.waitForAdam(isCurrent)
+        if (!isCurrent()) {
+          return { ok: true, kind: 'cancelled', speak: '' }
+        }
+        if (!free) {
+          timing.outcome = 'busy'
+          return { ok: true, kind: 'error', speak: LIVE_STILL_WORKING_TEXT }
+        }
       }
       token = Symbol('live-delegation')
       const delegationId = delegationIdOf(raw.delegationId)
@@ -287,7 +279,7 @@ export class LiveVoiceCalls {
         // answer for the leg that replaced it (or the one still connecting).
         if (result.kind !== 'cancelled') {
           const verbatim = this.deps.wordForWord?.() === true
-          this.reconnectHold.hold(ownerId, speakableReply(result.text), verbatim)
+          this.reconnectHold.hold(ownerId, speakableReply(result.text), verbatim, startedAt)
           this.reconnectHold.flush(this.ownerId)
         }
         return { ok: true, kind: 'cancelled', speak: '' }
@@ -302,6 +294,15 @@ export class LiveVoiceCalls {
       const adam = timing.adamMs === null ? '' : ` hermes=${timing.adamMs}ms`
       this.log('timing', `${timing.outcome} ${clock() - startedAt}ms${quick}${adam}`)
     }
+  }
+
+  private async waitForAdam(isCurrent: () => boolean): Promise<boolean> {
+    this.queued = true
+    const busy = (): boolean => this.delegation !== null || this.deps.isAdamBusy()
+    const waitMs = this.deps.queueWaitMs ?? LIVE_QUEUE_WAIT_MS
+    return waitUntilFree(busy, isCurrent, waitMs, this.deps.now).finally(() => {
+      this.queued = false
+    })
   }
 
   /** ADAM's progress on his running turn: passed on only while it is this call's named request. */

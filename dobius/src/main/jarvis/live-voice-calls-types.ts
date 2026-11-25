@@ -18,6 +18,9 @@ export const LIVE_CAP_REACHED_TEXT =
 // Why 15 seconds: creating a WebRTC session bills 15 seconds up front
 // (design doc section 1.7), whether or not the call ever connects.
 export const LIVE_SETUP_RESERVE_SEC = 15
+// Why 3 minutes: ADAM's long turns run 40 s to 3 min; a request waiting longer is stale.
+export const LIVE_QUEUE_WAIT_MS = 3 * 60_000
+export const LIVE_QUEUE_POLL_MS = 250
 // Why main can end the call: a window that misses or ignores the cap notice
 // must not keep billing. One meter tick after the cap, main ends it.
 export const LIVE_CAP_FORCE_END_MS = 15_000
@@ -62,6 +65,8 @@ export type LiveVoiceCallsDeps = {
   wordForWord?: () => boolean
   /** Writes one line to the live voice log (defaults to the log file). */
   log?: (source: string, text: string) => void
+  /** How long a second request waits in line for ADAM (tests); default LIVE_QUEUE_WAIT_MS. */
+  queueWaitMs?: number
   now?: () => number
   setInterval?: (handler: () => void, ms: number) => unknown
   clearInterval?: (timer: unknown) => void

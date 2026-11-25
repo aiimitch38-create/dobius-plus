@@ -56,7 +56,7 @@ describe('terminals on one project', () => {
       }
     )
     const result = await runQuickHand('how many terminals do I have open on Epoxy It Right', deps())
-    expect(result?.speak).toBe('One terminal is open: Juniper.')
+    expect(result?.speak).toBe('One terminal is open there.')
   })
 
   it('hands a misheard project to ADAM instead of saying none', async () => {
@@ -68,14 +68,25 @@ describe('terminals on one project', () => {
   })
 })
 
-describe('can you see a terminal', () => {
-  it("reads Slate's terminal like what is Slate doing", async () => {
-    expect(matchQuickHand("Can you see Slate's terminal right now?")).toEqual({
-      hand: 'read-terminal',
-      target: 'slate',
-      exact: false
-    })
-    const result = await runQuickHand("can you see Slate's terminal", deps())
-    expect(result?.name).toBe('read-terminal')
+describe('safety of the new shortcuts', () => {
+  it('leaves "can you see Slate\'s terminal" to ADAM: no terminal text through a shortcut', () => {
+    expect(matchQuickHand("Can you see Slate's terminal right now?")).toBeNull()
+  })
+
+  it('does not count photoshop when asked about shop', () => {
+    const shops = [
+      { handle: 'a', name: 'A', project: 'shop' },
+      { handle: 'b', name: 'B', project: 'photoshop' }
+    ]
+    expect(terminalsInProject(shops, 'shop').map((t) => t.name)).toEqual(['A'])
+  })
+
+  it('leaves agents-running questions to ADAM', () => {
+    expect(matchQuickHand('how many agents are running in pocket cologne')).toBeNull()
+  })
+
+  it('says a project count without any terminal name', async () => {
+    const result = await runQuickHand('how many terminals are open in pocket cologne', deps())
+    expect(result?.speak).toBe('One terminal is open there.')
   })
 })

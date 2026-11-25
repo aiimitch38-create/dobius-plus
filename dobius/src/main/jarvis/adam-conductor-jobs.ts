@@ -18,16 +18,25 @@ function statusOf(entry: Tracked): ConductorJob['status'] {
   return entry.sawWorking ? 'working' : 'sent'
 }
 
-/** The newest tracked jobs first, at most CONDUCTOR_JOBS_MAX. */
+/**
+ * Jobs waiting for Carson first, then the newest, at most CONDUCTOR_JOBS_MAX.
+ * Why waiting first: an old blocker must not fall off the end of the list.
+ */
 export async function conductorJobs(
   tracked: Iterable<Tracked>,
   identify: ConductorDeps['identify']
 ): Promise<ConductorJob[]> {
-  const newest = [...tracked].toSorted((a, b) => b.sentAt - a.sentAt).slice(0, CONDUCTOR_JOBS_MAX)
+  const waiting = (entry: Tracked): number => (statusOf(entry) === 'needs-carson' ? 0 : 1)
+  const newest = [...tracked]
+    .toSorted((a, b) => waiting(a) - waiting(b) || b.sentAt - a.sentAt)
+    .slice(0, CONDUCTOR_JOBS_MAX)
   return Promise.all(
     newest.map(async (entry) => {
       const identity = await identify(entry.handle).catch(() => null)
-      return { name: speakableName(identity?.agentName, identity?.project), status: statusOf(entry) }
+      return {
+        name: speakableName(identity?.agentName, identity?.project),
+        status: statusOf(entry)
+      }
     })
   )
 }
