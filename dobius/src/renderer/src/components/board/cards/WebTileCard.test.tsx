@@ -101,6 +101,34 @@ describe('WebTileCard zoomed out', () => {
   })
 })
 
+describe('WebTileCard load failures', () => {
+  function failLoad(errorCode: number): void {
+    const webview = container.querySelector('webview')
+    act(() => {
+      webview?.dispatchEvent(
+        Object.assign(new Event('did-fail-load'), {
+          errorCode,
+          errorDescription: '',
+          validatedURL: card.url,
+          isMainFrame: true
+        })
+      )
+    })
+  }
+
+  it('keeps the page visible when a reload aborts the load in flight', () => {
+    render(1)
+    failLoad(-3)
+    expect(container.textContent).not.toContain('Could not load')
+  })
+
+  it('still reports a real load failure', () => {
+    render(1)
+    failLoad(-106)
+    expect(container.textContent).toContain('Could not load')
+  })
+})
+
 describe('WebTileCard sessions and popups', () => {
   type PopupListener = (event: { guestWebContentsId: number; url: string; disposition: string }) => void
   let popupListener: PopupListener | null

@@ -36,6 +36,7 @@ import { resyncConsoleTiles } from '../board-browser-link/console-tile-sync'
 
 // Chromium net error for "connection refused": the dev server is not up yet.
 const ERR_CONNECTION_REFUSED = -102
+const ERR_ABORTED = -3
 const DEV_SERVER_RETRY_MS = 2_500
 const DEV_SERVER_MAX_RETRIES = 48
 
@@ -201,6 +202,12 @@ export function WebTileCard({
         isMainFrame?: boolean
       }
       const code = (event as Event & { errorCode?: number }).errorCode
+      // Why: Chromium reports a cancelled or superseded load (Reload pressed
+      // mid-load, a redirect race) as ERR_ABORTED even when the page that
+      // replaces it loads fine; an error panel would hide a working page.
+      if (code === ERR_ABORTED) {
+        return
+      }
       // Why: an agent often prints the URL before the server accepts connections; keep retrying briefly.
       if (
         detail.isMainFrame !== false &&
