@@ -17,6 +17,8 @@ import {
 } from '../../../../../shared/workspace-purpose'
 import { BOARD_MONO_CLASS } from '../board-chrome/board-surface-classes'
 import { boardRepoIdForWorkspace } from '../board-route/board-room-project'
+import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
+import { StudioEmptyState } from './StudioEmptyState'
 
 export type WorkspaceGitRow = {
   id: string
@@ -264,8 +266,9 @@ export function SourceControlWorkspacesView({
   const isGitRepo = repo != null && !isFolderRepo(repo)
   // Why: one worktree has nothing to group; the owner asked for the grouped
   // view as the default once there are several.
+  const isRoom = parseWorkspaceKey(worktreeId)?.type === 'folder'
   const view: SourceControlView =
-    viewOverride ?? (isGitRepo && visible.length > 1 ? 'workspaces' : 'current')
+    viewOverride ?? (isGitRepo && (isRoom || visible.length > 1) ? 'workspaces' : 'current')
 
   const rows = useMemo<WorkspaceGitRow[]>(
     () =>
@@ -330,7 +333,17 @@ export function SourceControlWorkspacesView({
         onOpenGitHub={() => void openRepoOnGitHub(repo)}
       />
       {view === 'current' ? (
-        children
+        isRoom ? (
+          // Why: a room is not a git checkout; its code is the project's main folder.
+          <StudioEmptyState
+            title={translate(
+              'board.workspaces.roomChanges',
+              'This workspace works on the project’s main folder. Pick a row under Workspaces to see its changes.'
+            )}
+          />
+        ) : (
+          children
+        )
       ) : (
         <SourceControlWorkspacesList
           rows={rows}

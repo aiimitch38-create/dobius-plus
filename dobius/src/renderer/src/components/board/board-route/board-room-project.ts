@@ -1,5 +1,6 @@
 import type { AppState } from '@/store'
 import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
+import { areRuntimePathsEqual } from '../../../../../shared/worktree-ownership'
 import { localRooms, repoIdForRoom } from './board-workspace-tabs'
 
 /**
@@ -23,4 +24,26 @@ export function boardRepoIdForWorkspace(
     return repoIdForRoom(room, state.repos)
   }
   return state.getKnownWorktreeById(workspaceId)?.repoId ?? null
+}
+
+/**
+ * Which worktree id the port scanner credits for this Board. A room's folder is the project's
+ * main checkout, so its dev servers are reported under that checkout's id.
+ */
+export function boardPortOwner(
+  state: Pick<
+    AppState,
+    'folderWorkspaces' | 'projectGroups' | 'repos' | 'getKnownWorktreeById' | 'worktreesByRepo'
+  >,
+  workspaceId: string
+): { repoId: string | undefined; ownerId: string } {
+  const repoId = boardRepoIdForWorkspace(state, workspaceId) ?? undefined
+  if (parseWorkspaceKey(workspaceId)?.type !== 'folder') {
+    return { repoId, ownerId: workspaceId }
+  }
+  const roomPath = state.getKnownWorktreeById(workspaceId)?.path
+  const checkout = (repoId ? (state.worktreesByRepo[repoId] ?? []) : []).find(
+    (w) => roomPath !== undefined && areRuntimePathsEqual(w.path, roomPath)
+  )
+  return { repoId, ownerId: checkout?.id ?? workspaceId }
 }

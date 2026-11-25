@@ -13,6 +13,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { worktreeDevServers } from './dev-server-url'
+import { boardPortOwner } from '../board-route/board-room-project'
 import { WEB_TILE_DEVICES } from './web-tile-devices'
 
 const NAV_BUTTON =
@@ -46,10 +47,10 @@ export function WebTileExtras({
   const rescan = (): void => {
     setServers(null)
     setScanError(null)
-    const repoId = useAppStore.getState().getKnownWorktreeById(worktreeId)?.repoId
+    const { repoId, ownerId } = boardPortOwner(useAppStore.getState(), worktreeId)
     window.api.workspacePorts.scan({ repoId }).then(
       (result) => {
-        setServers(worktreeDevServers(result.ports, worktreeId))
+        setServers(worktreeDevServers(result.ports, ownerId))
         setScanError(result.unavailableReason ?? null)
       },
       (error: unknown) => {

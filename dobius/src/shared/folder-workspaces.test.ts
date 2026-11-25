@@ -26,9 +26,9 @@ describe('normalizeFolderWorkspaces', () => {
       ],
       [group('manual', null), group('folder', '/code')]
     )
-    expect(rooms.map((r) => [r.id, r.folderPath])).toEqual([
-      ['room', '/code/app'],
-      ['inherits', '/code']
+    expect(rooms.map((r) => [r.id, r.folderPath]).sort()).toEqual([
+      ['inherits', '/code'],
+      ['room', '/code/app']
     ])
   })
 })

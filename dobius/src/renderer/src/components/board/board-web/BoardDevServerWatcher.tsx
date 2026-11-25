@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import { getBoard } from '@/store/slices/board'
 import { screenToWorld } from '../board-canvas/board-viewport'
 import { boardShowsOrigin, devServerUrlForPort } from './dev-server-url'
+import { boardPortOwner } from '../board-route/board-room-project'
 
 const TILE = { w: 900, h: 600 }
 
@@ -16,14 +17,14 @@ export function BoardDevServerWatcher({ worktreeId }: { worktreeId: string }): n
   useEffect(
     () =>
       window.api.workspacePorts.onAdvertisedUrlChanged((event) => {
-        if (event.worktreeId !== worktreeId) {
+        const { repoId, ownerId } = boardPortOwner(useAppStore.getState(), worktreeId)
+        if (event.worktreeId !== ownerId) {
           return
         }
-        const repoId = useAppStore.getState().getKnownWorktreeById(worktreeId)?.repoId
         void window.api.workspacePorts
           .scan({ repoId })
           .then((result) => {
-            const url = devServerUrlForPort(result.ports, worktreeId, event.port)
+            const url = devServerUrlForPort(result.ports, ownerId, event.port)
             const state = useAppStore.getState()
             const board = getBoard(state, worktreeId)
             if (!url || boardShowsOrigin(board, url)) {

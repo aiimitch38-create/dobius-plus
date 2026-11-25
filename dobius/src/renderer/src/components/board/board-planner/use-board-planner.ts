@@ -24,6 +24,8 @@ import { executePlan } from './plan-execute'
 import { screenPlan } from './plan-safety'
 import { buildPlanSnapshot } from './plan-snapshot'
 import { validatePlan } from './plan-validate'
+import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
+import { boardRepoIdForWorkspace } from '../board-route/board-room-project'
 
 /**
  * Board message path. The app's own short commands ("pause all", "fit the
@@ -236,11 +238,17 @@ export function useBoardPlanner(input: {
 /** What ADAM is told: the board on screen, plus every other open board across projects. */
 function adamContext(projectName: string, workspace: string, worktreeId: string): AdamThreadContext {
   const state = useAppStore.getState()
+  // Why: a room shares its folder with the main checkout, and `--worktree path:<folder>`
+  // resolves to the main checkout's Board. No folder = ADAM cannot misroute into it.
+  const folderFor = (id: string): string | null =>
+    parseWorkspaceKey(id)?.type === 'folder'
+      ? null
+      : (state.getKnownWorktreeById(id)?.path ?? null)
   return {
     lookingAt: {
       project: projectName,
       workspace,
-      folder: state.getKnownWorktreeById(worktreeId)?.path ?? null
+      folder: folderFor(worktreeId)
     },
     boards: collectAdamBoards({
       boardsByWorktree: state.boardsByWorktree ?? {},
@@ -251,9 +259,10 @@ function adamContext(projectName: string, workspace: string, worktreeId: string)
         if (!worktree) {
           return null
         }
+        const repoId = boardRepoIdForWorkspace(state, id)
         return {
-          folder: worktree.path ?? null,
-          project: state.repos?.find((r) => r.id === worktree.repoId)?.displayName ?? '',
+          folder: folderFor(id),
+          project: state.repos?.find((r) => r.id === repoId)?.displayName ?? '',
           workspace:
             id === worktreeId
               ? workspace
