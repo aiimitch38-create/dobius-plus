@@ -15,7 +15,8 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
-import { useRepoById, useWorktreeById } from '@/store/selectors'
+import { useRepoById } from '@/store/selectors'
+import { boardRepoIdForWorkspace } from '../board-route/board-room-project'
 import { basename } from '@/lib/path'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
@@ -273,8 +274,9 @@ export function CodeStudio({
   onClose: () => void
 }): React.JSX.Element {
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
-  const worktree = useWorktreeById(worktreeId)
-  const repo = useRepoById(worktree?.repoId ?? null)
+  // Why: folder-aware lookups so a room's Board can browse the project folder it sits on.
+  const worktree = useAppStore((s) => (worktreeId ? s.getKnownWorktreeById(worktreeId) : undefined))
+  const repo = useRepoById(useAppStore((s) => boardRepoIdForWorkspace(s, worktreeId)))
   if (!worktreeId || !worktree || activeWorktreeId !== worktreeId) {
     return (
       <div className="relative flex h-full flex-col">

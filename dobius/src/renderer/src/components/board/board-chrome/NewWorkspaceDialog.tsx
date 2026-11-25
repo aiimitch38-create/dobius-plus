@@ -59,6 +59,10 @@ export function NewWorkspaceDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        // Why: closing mid-create would let a second submit race the first.
+        if (busy) {
+          return
+        }
         if (!next) {
           reset()
         }
@@ -112,7 +116,12 @@ export function NewWorkspaceDialog({
           </div>
           {error ? <p className="text-xs text-destructive">{error}</p> : null}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => onOpenChange(false)}
+            >
               {translate('board.newWorkspace.cancel', 'Cancel')}
             </Button>
             <Button type="submit" disabled={!name.trim() || busy}>

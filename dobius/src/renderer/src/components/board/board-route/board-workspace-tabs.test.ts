@@ -123,6 +123,8 @@ describe('repoIdForRoom', () => {
     ]
     expect(repoIdForRoom({ folderPath: '/code/app' }, repos)).toBe('new-id')
     expect(repoIdForRoom({ folderPath: '/nope' }, repos)).toBeNull()
+    const withRemote = [{ id: 'ssh', path: '/code/app', connectionId: 'host-b' }, ...repos]
+    expect(repoIdForRoom({ folderPath: '/code/app' }, withRemote)).toBe('new-id')
     expect(repoIdForRoom(undefined, repos)).toBeNull()
   })
 })

@@ -49,11 +49,15 @@ export type BoardRoomSource = Pick<
 >
 
 /** The project whose folder a room sits on, so the Board keeps its tabs while a room is open. */
-export function repoIdForRoom<R extends { id: string; path: string }>(
+export function repoIdForRoom<R extends { id: string; path: string; connectionId?: string | null }>(
   room: Pick<FolderWorkspace, 'folderPath'> | undefined,
   repos: readonly R[]
 ): string | null {
-  return room ? (repos.find((r) => areRuntimePathsEqual(r.path, room.folderPath))?.id ?? null) : null
+  // Why local only: rooms are local-only today, and an SSH repo can share the same path text.
+  const match = room
+    ? repos.find((r) => !r.connectionId && areRuntimePathsEqual(r.path, room.folderPath))
+    : undefined
+  return match?.id ?? null
 }
 
 /**

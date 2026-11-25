@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
-import { findWorktreeById } from '@/store/slices/worktree-helpers'
 import { getConnectionId } from '@/lib/connection-context'
 import { joinPath } from '@/lib/path'
 import {
@@ -31,8 +30,9 @@ export function useRepoDocuments(
   worktreeId: string | null,
   scope: RepoDocumentScope
 ): RepoDocumentsResult {
+  // Why: folder-aware so a room's Board lists the documents of the folder it sits on.
   const worktreePath = useAppStore((s) =>
-    worktreeId ? (findWorktreeById(s.worktreesByRepo, worktreeId)?.path ?? null) : null
+    worktreeId ? (s.getKnownWorktreeById(worktreeId)?.path ?? null) : null
   )
   const runtimeEnvironmentId = useAppStore((s) => getRuntimeEnvironmentIdForWorktree(s, worktreeId))
   const [documents, setDocuments] = useState<RepoDocument[] | null>(null)

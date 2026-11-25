@@ -12,8 +12,8 @@ import type { BoardProjectOption, BoardWorkspaceTab } from '../board-chrome/Boar
 import { boardConsoleActivity } from './board-console-activity'
 import { boardShapeSelector, consoleCountsByWorktree } from './board-shape'
 import { boardUsageSummary, type BoardUsageSummary } from './board-usage-summary'
-import { boardRoomTabs, boardWorkspaceTabs, repoIdForRoom } from './board-workspace-tabs'
-import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
+import { boardRoomTabs, boardWorkspaceTabs } from './board-workspace-tabs'
+import { boardRepoIdForWorkspace } from './board-room-project'
 
 export type BoardRouteData = {
   worktreeId: string | null
@@ -32,18 +32,10 @@ export function useBoardRouteData(): BoardRouteData {
   const worktreeId = useAppStore((s) => s.activeWorktreeId)
   // Why: the Board is per worktree, so its project is the worktree's repo;
   // activeRepoId can still be null when only the worktree was activated.
-  const repoId = useAppStore((s) => {
-    const scope = s.activeWorktreeId ? parseWorkspaceKey(s.activeWorktreeId) : null
-    // Why: opening a room clears activeRepoId; the room's folder still names its project.
-    if (scope?.type === 'folder') {
-      const room = s.folderWorkspaces.find((w) => w.id === scope.folderWorkspaceId)
-      return repoIdForRoom(room, s.repos) ?? s.activeRepoId
-    }
-    return (
-      (s.activeWorktreeId ? s.getKnownWorktreeById(s.activeWorktreeId)?.repoId : null) ??
-      s.activeRepoId
-    )
-  })
+  // Why: opening a room clears activeRepoId; the room's folder still names its project.
+  const repoId = useAppStore(
+    (s) => boardRepoIdForWorkspace(s, s.activeWorktreeId) ?? s.activeRepoId
+  )
   const repos = useAppStore((s) => s.repos)
   const rooms = useAppStore((s) => s.folderWorkspaces)
   // Why: both selectors hold their value across position-only card changes, so
@@ -87,7 +79,9 @@ export function useBoardRouteData(): BoardRouteData {
     [board.cards]
   )
 
-  const repoPath = repos.find((r) => r.id === repoId)?.path ?? null
+  const activeRepo = repos.find((r) => r.id === repoId)
+  // Rooms are local-only; a remote project with the same path text must not show them.
+  const repoPath = activeRepo && !activeRepo.connectionId ? activeRepo.path : null
   const workspaces = useMemo(
     () => [
       ...boardWorkspaceTabs(worktrees, consoleCounts, worktreeId),

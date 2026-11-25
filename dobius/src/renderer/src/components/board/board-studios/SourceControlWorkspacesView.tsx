@@ -16,6 +16,7 @@ import {
   workspacePurposeKey
 } from '../../../../../shared/workspace-purpose'
 import { BOARD_MONO_CLASS } from '../board-chrome/board-surface-classes'
+import { boardRepoIdForWorkspace } from '../board-route/board-room-project'
 
 export type WorkspaceGitRow = {
   id: string
@@ -249,7 +250,8 @@ export function SourceControlWorkspacesView({
   worktreeId: string
   children: React.ReactNode
 }): React.JSX.Element {
-  const repoId = useAppStore((s) => s.getKnownWorktreeById(worktreeId)?.repoId ?? null)
+  // Why: from a room, list the worktrees of the project the room sits on.
+  const repoId = useAppStore((s) => boardRepoIdForWorkspace(s, worktreeId))
   const repo = useRepoById(repoId)
   const worktrees = useWorktreesForRepo(repoId)
   const gitStatusByWorktree = useAppStore((s) => s.gitStatusByWorktree)
