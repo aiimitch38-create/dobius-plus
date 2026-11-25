@@ -63,12 +63,9 @@ export function normalizeFolderWorkspaces(
   if (!Array.isArray(value)) {
     return []
   }
-  const folderGroups = new Map<string, ProjectGroup>()
-  for (const group of projectGroups) {
-    if (group.parentPath) {
-      folderGroups.set(group.id, group)
-    }
-  }
+  // Why every group: create accepts a manual group (no parentPath) when the workspace brings its
+  // own folderPath (Board rooms do); a workspace with neither is still dropped below.
+  const folderGroups = new Map<string, ProjectGroup>(projectGroups.map((g) => [g.id, g]))
 
   const workspaces: FolderWorkspace[] = []
   const seen = new Set<string>()
