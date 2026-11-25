@@ -16,6 +16,8 @@ export type LeadAgent = 'hermes' | 'claude'
 const LEAD_AGENTS: readonly LeadAgent[] = ['hermes', 'claude']
 // Why so strict: the model goes into a shell command unquoted.
 const LEAD_MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+// Why: it goes into the seed text and shell commands the lead runs, so no quotes or newlines.
+const BOARD_WORKSPACE_PATTERN = /^[a-z]+:[A-Za-z0-9 ._/:-]{1,200}$/
 
 export type LeadConfig = {
   profile: string
@@ -25,6 +27,11 @@ export type LeadConfig = {
   leadAgent: LeadAgent
   /** Claude Code only: `--model` for the lead (e.g. haiku). Absent = the CLI default. */
   leadModel?: string
+  /**
+   * Worktree selector of the workspace whose Board shows the lead and its workers
+   * (e.g. `name:BUGS`). They still work in this repo. Absent = this worktree's Board.
+   */
+  boardWorkspace?: string
 }
 
 export function leadConfigPath(repoPath: string): string {
@@ -67,7 +74,8 @@ export function validateLeadConfig(value: unknown, filePath: string): LeadConfig
   if (!isRecord(value)) {
     throw new Error(`${filePath}: expected a JSON object`)
   }
-  const { profile, projectId, workerAgent, maxWorkers, leadAgent, leadModel } = value
+  const { profile, projectId, workerAgent, maxWorkers, leadAgent, leadModel, boardWorkspace } =
+    value
   if (typeof profile !== 'string' || !LEAD_PROFILE_PATTERN.test(profile)) {
     throw new Error(`${filePath}: "profile" must match ${LEAD_PROFILE_PATTERN}`)
   }
@@ -96,13 +104,20 @@ export function validateLeadConfig(value: unknown, filePath: string): LeadConfig
   ) {
     throw new Error(`${filePath}: "leadModel" must match ${LEAD_MODEL_PATTERN}`)
   }
+  if (
+    boardWorkspace !== undefined &&
+    (typeof boardWorkspace !== 'string' || !BOARD_WORKSPACE_PATTERN.test(boardWorkspace))
+  ) {
+    throw new Error(`${filePath}: "boardWorkspace" must be a worktree selector like name:BUGS`)
+  }
   return {
     profile,
     projectId,
     workerAgent,
     maxWorkers,
     leadAgent: leadAgent as LeadAgent,
-    ...(leadModel === undefined ? {} : { leadModel })
+    ...(leadModel === undefined ? {} : { leadModel }),
+    ...(boardWorkspace === undefined ? {} : { boardWorkspace })
   }
 }
 

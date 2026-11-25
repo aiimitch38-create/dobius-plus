@@ -59,3 +59,25 @@ describe('validateLeadConfig', () => {
     })
   })
 })
+
+describe('boardWorkspace', () => {
+  it('accepts a selector and tells the lead where its consoles go', () => {
+    expect(validateLeadConfig({ ...base, boardWorkspace: 'name:BUGS' }, 'f').boardWorkspace).toBe(
+      'name:BUGS'
+    )
+    expect(() => validateLeadConfig({ ...base, boardWorkspace: 'BUGS"; rm' }, 'f')).toThrow(
+      /boardWorkspace/
+    )
+    const text = buildLeadSeedText({
+      repoPath: '/r/LEAD',
+      config: base,
+      instructions: 'x',
+      board: { id: 'repo::/r/BUGS', name: 'BUGS' }
+    })
+    expect(text).toContain('Board workspace: BUGS')
+    expect(text).toContain('--worktree "id:repo::/r/BUGS" --workdir active')
+    expect(buildLeadSeedText({ repoPath: '/r', config: base, instructions: 'x' })).not.toContain(
+      'Board workspace'
+    )
+  })
+})

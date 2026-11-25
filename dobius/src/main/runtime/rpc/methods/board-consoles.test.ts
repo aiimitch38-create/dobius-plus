@@ -16,7 +16,15 @@ import {
 const WT = 'wt-1'
 
 function consoleCard(i: number, role: string | null) {
-  return { id: `c${i}`, kind: 'console', tabId: `tab-${i}`, title: `Console ${i}`, role, x: 0, y: 0 }
+  return {
+    id: `c${i}`,
+    kind: 'console',
+    tabId: `tab-${i}`,
+    title: `Console ${i}`,
+    role,
+    x: 0,
+    y: 0
+  }
 }
 
 type TestTerminal = {
@@ -63,7 +71,7 @@ function makeRequest(method: string, params?: unknown): RpcRequest {
 
 const baseSpawn = {
   worktree: `id:${WT}`,
-  agent: 'codex',
+  agent: 'codex' as const,
   title: 'W1 · task-1',
   prompt: 'Do the thing',
   role: 'worker',
@@ -119,7 +127,9 @@ describe('board.spawnConsole', () => {
   it('refuses the 7th worker overall even when this lead is under its own cap', async () => {
     const cards = [
       ...Array.from({ length: 3 }, (_, i) => consoleCard(i, 'worker:lead-acme')),
-      ...Array.from({ length: MAX_WORKERS_TOTAL - 3 }, (_, i) => consoleCard(10 + i, 'worker:lead-b'))
+      ...Array.from({ length: MAX_WORKERS_TOTAL - 3 }, (_, i) =>
+        consoleCard(10 + i, 'worker:lead-b')
+      )
     ]
     const { response, emitClientEvent } = await spawn(cards)
     expect(response.ok).toBe(false)
@@ -407,7 +417,13 @@ describe('board.listConsoles', () => {
           ptyId: 'pty-7',
           connected: true
         },
-        { handle: 'term_other', tabId: 'pty:pty-8', originTabId: null, ptyId: 'pty-8', connected: true }
+        {
+          handle: 'term_other',
+          tabId: 'pty:pty-8',
+          originTabId: null,
+          ptyId: 'pty-8',
+          connected: true
+        }
       ]
     )
     expect(response).toMatchObject({
@@ -444,13 +460,15 @@ describe('board.resolveConsole', () => {
   async function resolve(cards: unknown[], terminals: TestTerminal[], card: unknown) {
     const { runtime } = makeRuntime(cards, true, terminals)
     const dispatcher = new RpcDispatcher({ runtime, methods: BOARD_CONSOLE_METHODS })
-    return dispatcher.dispatch(
-      makeRequest('board.resolveConsole', { worktree: `id:${WT}`, card })
-    )
+    return dispatcher.dispatch(makeRequest('board.resolveConsole', { worktree: `id:${WT}`, card }))
   }
 
   it('returns the running console with that exact title', async () => {
-    const response = await resolve([consoleCard(1, null), consoleCard(2, null)], [live(1), live(2)], 'Console 2')
+    const response = await resolve(
+      [consoleCard(1, null), consoleCard(2, null)],
+      [live(1), live(2)],
+      'Console 2'
+    )
     expect(response).toMatchObject({
       ok: true,
       result: { id: 'c2', tabId: 'tab-2', title: 'Console 2', handle: 'term_2', running: true }
@@ -472,7 +490,11 @@ describe('board.resolveConsole', () => {
   })
 
   it('accepts a card id', async () => {
-    const response = await resolve([consoleCard(1, null), consoleCard(2, null)], [live(1), live(2)], 'c1')
+    const response = await resolve(
+      [consoleCard(1, null), consoleCard(2, null)],
+      [live(1), live(2)],
+      'c1'
+    )
     expect(response).toMatchObject({ ok: true, result: { id: 'c1', handle: 'term_1' } })
   })
 
@@ -545,7 +567,15 @@ describe('terminal.resolveTab', () => {
 
   it('keeps the tab link while terminals are listed from PTY records', async () => {
     const { response } = await resolveTab(
-      [{ handle: 'term_pty', tabId: 'pty:pty-1', originTabId: 'tab-1', ptyId: 'pty-1', connected: true }],
+      [
+        {
+          handle: 'term_pty',
+          tabId: 'pty:pty-1',
+          originTabId: 'tab-1',
+          ptyId: 'pty-1',
+          connected: true
+        }
+      ],
       'tab-1'
     )
     expect(response).toMatchObject({ ok: true, result: { handle: 'term_pty' } })
@@ -599,25 +629,19 @@ describe('terminal.resolveTab', () => {
 describe('card address across a console restart (9.7)', () => {
   it('card:<id> follows the card to its new terminal; the old tab is never used', async () => {
     // Before restart: card c1 owns tab-1.
-    const before = makeRuntime(
-      [consoleCard(1, null)],
-      true,
-      [{ handle: 'term_old', tabId: 'tab-1', ptyId: 'pty-1', connected: true }]
-    )
+    const before = makeRuntime([consoleCard(1, null)], true, [
+      { handle: 'term_old', tabId: 'tab-1', ptyId: 'pty-1', connected: true }
+    ])
     const d1 = new RpcDispatcher({ runtime: before.runtime, methods: BOARD_CONSOLE_METHODS })
     expect(
       await d1.dispatch(makeRequest('board.resolveConsole', { worktree: `id:${WT}`, card: 'c1' }))
     ).toMatchObject({ ok: true, result: { handle: 'term_old' } })
 
     // After restart: same card id, new tab; the old tab's terminal may still be closing.
-    const after = makeRuntime(
-      [{ ...consoleCard(1, null), tabId: 'tab-new' }],
-      true,
-      [
-        { handle: 'term_old', tabId: 'tab-1', ptyId: 'pty-1', connected: true },
-        { handle: 'term_new', tabId: 'tab-new', ptyId: 'pty-9', connected: true }
-      ]
-    )
+    const after = makeRuntime([{ ...consoleCard(1, null), tabId: 'tab-new' }], true, [
+      { handle: 'term_old', tabId: 'tab-1', ptyId: 'pty-1', connected: true },
+      { handle: 'term_new', tabId: 'tab-new', ptyId: 'pty-9', connected: true }
+    ])
     const d2 = new RpcDispatcher({ runtime: after.runtime, methods: BOARD_CONSOLE_METHODS })
     expect(
       await d2.dispatch(makeRequest('board.resolveConsole', { worktree: `id:${WT}`, card: 'c1' }))
@@ -625,16 +649,60 @@ describe('card address across a console restart (9.7)', () => {
   })
 
   it('reads "not running" while the new terminal is still starting, not the old one', async () => {
-    const { runtime } = makeRuntime(
-      [{ ...consoleCard(1, null), tabId: 'tab-new' }],
-      true,
-      [{ handle: 'term_old', tabId: 'tab-1', ptyId: 'pty-1', connected: true }]
-    )
+    const { runtime } = makeRuntime([{ ...consoleCard(1, null), tabId: 'tab-new' }], true, [
+      { handle: 'term_old', tabId: 'tab-1', ptyId: 'pty-1', connected: true }
+    ])
     const dispatcher = new RpcDispatcher({ runtime, methods: BOARD_CONSOLE_METHODS })
     const response = await dispatcher.dispatch(
       makeRequest('board.resolveConsole', { worktree: `id:${WT}`, card: 'c1' })
     )
     expect(response).toMatchObject({ ok: false, error: { code: 'board_card_not_running' } })
     expect(JSON.stringify(response)).not.toContain('term_old')
+  })
+})
+
+describe('board.spawnConsole --workdir', () => {
+  function workdirRuntime(paths: Record<string, string>) {
+    const emitClientEvent = vi.fn((_event: RuntimeBoardSpawnConsoleEvent) => ({ delivered: true }))
+    const runtime = {
+      showManagedWorktree: vi.fn(async (selector: string) => {
+        const id = selector.replace(/^id:/, '')
+        return { id, path: paths[id] }
+      }),
+      getUIState: () => ({ boardsByWorktree: {} }),
+      notifyBoardSpawnConsole: emitClientEvent
+    }
+    return { runtime: runtime as unknown as DobiusRuntimeService, emitClientEvent }
+  }
+
+  it('keeps the card on the workspace Board and sends the work folder', async () => {
+    const { runtime, emitClientEvent } = workdirRuntime({ bugs: '/r/BUGS', lead: '/r/LEAD' })
+    const result = await spawnBoardConsole(runtime, {
+      ...baseSpawn,
+      worktree: 'id:bugs',
+      workdir: 'id:lead'
+    })
+    expect(result.worktreeId).toBe('bugs')
+    expect(emitClientEvent.mock.calls[0][0]).toMatchObject({
+      worktreeId: 'bugs',
+      workdirPath: '/r/LEAD'
+    })
+  })
+
+  it('sends no work folder when it is the Board worktree itself', async () => {
+    const { runtime, emitClientEvent } = workdirRuntime({ bugs: '/r/BUGS' })
+    await spawnBoardConsole(runtime, { ...baseSpawn, worktree: 'id:bugs', workdir: 'id:bugs' })
+    expect(emitClientEvent.mock.calls[0][0].workdirPath).toBeUndefined()
+  })
+
+  it('refuses a bug auto-fix worktree as the work folder', async () => {
+    const { runtime, emitClientEvent } = workdirRuntime({
+      bugs: '/r/BUGS',
+      fix: '/r/autofix-crash-1'
+    })
+    await expect(
+      spawnBoardConsole(runtime, { ...baseSpawn, worktree: 'id:bugs', workdir: 'id:fix' })
+    ).rejects.toThrow(/workdir_refused/)
+    expect(emitClientEvent).not.toHaveBeenCalled()
   })
 })

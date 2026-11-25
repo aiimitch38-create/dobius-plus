@@ -178,20 +178,32 @@ async function startLead(
   const repoPath = worktree.path
   const config = readLeadConfig(repoPath)
   const instructions = resolveOrchestratorInstructions(repoPath, placeholdersFor(repoPath, config))
-  const seed = writeLeadSeed({ repoPath, config, instructions: instructions.text })
   const worktreeId = worktree.id
+  // Why: the lead and its workers show on a workspace's Board (e.g. BUGS) while
+  // working in this worktree, so git worktrees stay off the top tabs.
+  const board = config.boardWorkspace
+    ? await runtime.showManagedWorktree(config.boardWorkspace)
+    : worktree
+  const elsewhere = board.id !== worktreeId
+  const seed = writeLeadSeed({
+    repoPath,
+    config,
+    instructions: instructions.text,
+    ...(elsewhere ? { board: { id: board.id, name: board.displayName || board.id } } : {})
+  })
 
   const watcher = new LeadWatcher({
     profile: config.profile,
     projectId: config.projectId,
     store: vertexTaskStore,
-    listLeadConsoles: () => leadConsoles(runtime, worktreeId, config.profile),
+    listLeadConsoles: () => leadConsoles(runtime, board.id, config.profile),
     // Why: a lead card whose terminal died or dropped to a bare shell must be
     // replaced, not joined by a second card on every poll. The watcher decides
     // which cards are confirmed stale (two polls, no recent typing).
     spawnLeadConsole: async ({ replaceStaleCardIds }) => {
       const { delivered } = await spawnBoardConsole(runtime, {
-        worktree: `id:${worktreeId}`,
+        worktree: `id:${board.id}`,
+        ...(elsewhere ? { workdir: `id:${worktreeId}` } : {}),
         agent: config.leadAgent,
         title: `Lead · ${config.profile}`,
         role: 'lead',

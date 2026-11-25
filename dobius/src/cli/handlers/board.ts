@@ -24,7 +24,12 @@ type BoardConsole = {
   paneUnclear?: boolean
   worktreePath?: string
 }
-type OpenTileResult = { requestId: string; worktreeId: string; cardId: string; browserPageId: string }
+type OpenTileResult = {
+  requestId: string
+  worktreeId: string
+  cardId: string
+  browserPageId: string
+}
 type AgentControlResult = {
   ok: boolean
   agentId: string
@@ -73,7 +78,8 @@ export const BOARD_HANDLERS: Record<string, CommandHandler> = {
       role: getOptionalStringFlag(flags, 'role') ?? 'worker',
       leadId: getRequiredStringFlag(flags, 'lead'),
       taskId: getOptionalStringFlag(flags, 'task'),
-      commandOverride: getOptionalStringFlag(flags, 'command-override')
+      commandOverride: getOptionalStringFlag(flags, 'command-override'),
+      workdir: await getOptionalWorktreeSelector(flags, 'workdir', cwd, client)
     })
     printResult(
       result,
@@ -172,7 +178,8 @@ export const BOARD_HANDLERS: Record<string, CommandHandler> = {
     printResult(
       result,
       json,
-      (value) => `Web tile ${value.cardId} is open on worktree ${value.worktreeId}; drive it with --page ${value.browserPageId}.`
+      (value) =>
+        `Web tile ${value.cardId} is open on worktree ${value.worktreeId}; drive it with --page ${value.browserPageId}.`
     )
   },
   'board agent-control': async ({ client, flags, json }) => {

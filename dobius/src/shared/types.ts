@@ -513,6 +513,8 @@ export type Worktree = {
   workspaceStatus?: WorkspaceStatus
   /** See {@link WorktreeMeta.purpose}. */
   purpose?: string
+  /** See {@link WorktreeMeta.dobiusCreationSource}; agent-made worktrees stay off the top tabs. */
+  dobiusCreationSource?: 'desktop' | 'runtime' | 'cli' | 'ssh'
   diffComments?: DiffComment[]
   mobileDiffReview?: MobileDiffReviewState
   automationProvenance?: AutomationWorkspaceProvenance

@@ -26,6 +26,11 @@ export type RuntimeBoardSpawnConsoleEvent = {
   taskId?: string
   commandOverride?: string
   /**
+   * Absolute path of another managed worktree the agent works in. The card stays
+   * on `worktreeId`'s Board (a workspace); the agent `cd`s here before it starts.
+   */
+  workdirPath?: string
+  /**
    * Console cards for this role whose terminal is gone; the renderer removes
    * them before adding the new card so a relaunch never stacks duplicates.
    */

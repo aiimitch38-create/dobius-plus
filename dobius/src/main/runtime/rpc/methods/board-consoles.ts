@@ -4,8 +4,6 @@
 // (window IPC `ui:boardSpawnConsole` plus the `boardSpawnConsole` client event)
 // — the renderer owns tabs and cards.
 import { randomUUID } from 'node:crypto'
-import { readFileSync, statSync } from 'node:fs'
-import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 import {
   checkWorkerCaps,
@@ -22,8 +20,13 @@ import { BoardConsoleError } from '../../../../shared/board-console-errors'
 import { pickConsoleTerminal } from '../../../../shared/board-orchestrator-relay'
 import type { DobiusRuntimeService } from '../../dobius-runtime'
 import { defineMethod, type RpcMethod } from '../core'
+import {
+  consoleWorkdir,
+  MAX_BOARD_CONSOLE_PROMPT_BYTES,
+  readPromptFile
+} from './board-console-inputs'
 
-export const MAX_BOARD_CONSOLE_PROMPT_BYTES = 64 * 1024
+export { MAX_BOARD_CONSOLE_PROMPT_BYTES }
 const MAX_TITLE_CHARS = 200
 const MAX_COMMAND_OVERRIDE_CHARS = 4000
 
@@ -67,6 +70,7 @@ export const SpawnBoardConsoleParams = z
     leadId: z.custom<string>(isLeadId, { message: 'Invalid lead id' }),
     taskId: OptionalText(200, 'taskId'),
     commandOverride: OptionalText(MAX_COMMAND_OVERRIDE_CHARS, 'commandOverride'),
+    workdir: WorktreeSelector.optional(),
     replaceStaleCardIds: z.array(z.string().min(1)).max(50).optional()
   })
   .refine((p) => !(p.prompt && p.promptFile), {
@@ -159,10 +163,7 @@ export async function listBoardConsoleRows(
   if (cards.length === 0) {
     return []
   }
-  const { terminals } = await runtime.listTerminals(
-    `id:${worktree.id}`,
-    BOARD_TERMINAL_LIST_LIMIT
-  )
+  const { terminals } = await runtime.listTerminals(`id:${worktree.id}`, BOARD_TERMINAL_LIST_LIMIT)
   return cards.map((card) => {
     // Why: while the renderer graph is unavailable, terminals are listed from
     // PTY records with tabId `pty:<ptyId>`; originTabId keeps the card link so
@@ -266,27 +267,6 @@ export async function resolveTabTerminal(
   return { handle: picked.terminal.handle, tabId, worktreeId: picked.terminal.worktreeId }
 }
 
-function readPromptFile(path: string): string {
-  if (!isAbsolute(path)) {
-    throw new Error('promptFile must be an absolute path')
-  }
-  let stat: ReturnType<typeof statSync>
-  try {
-    stat = statSync(path)
-  } catch (error) {
-    throw new Error(
-      `promptFile is not readable: ${error instanceof Error ? error.message : String(error)}`
-    )
-  }
-  if (!stat.isFile()) {
-    throw new Error('promptFile must be a regular file')
-  }
-  if (stat.size > MAX_BOARD_CONSOLE_PROMPT_BYTES) {
-    throw new Error(`promptFile exceeds ${MAX_BOARD_CONSOLE_PROMPT_BYTES} bytes`)
-  }
-  return readFileSync(path, 'utf8')
-}
-
 /**
  * Validates, enforces the worker caps server-side, and emits the spawn request
  * to the renderer. Exported for in-process callers (the lead watcher).
@@ -329,6 +309,7 @@ export async function spawnBoardConsole(
     leadId: params.leadId,
     ...(params.taskId ? { taskId: params.taskId } : {}),
     ...(params.commandOverride ? { commandOverride: params.commandOverride } : {}),
+    ...(await consoleWorkdir(runtime, params.workdir, worktreeId)),
     ...(params.replaceStaleCardIds && params.replaceStaleCardIds.length > 0
       ? { replaceStaleCardIds: params.replaceStaleCardIds }
       : {})

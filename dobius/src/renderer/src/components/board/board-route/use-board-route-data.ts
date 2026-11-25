@@ -79,8 +79,8 @@ export function useBoardRouteData(): BoardRouteData {
   )
 
   const workspaces = useMemo(
-    () => boardWorkspaceTabs(worktrees, consoleCounts),
-    [consoleCounts, worktrees]
+    () => boardWorkspaceTabs(worktrees, consoleCounts, worktreeId),
+    [consoleCounts, worktrees, worktreeId]
   )
 
   // Computed per render (cheap): subscribing to statusEpoch re-renders as entries go stale.

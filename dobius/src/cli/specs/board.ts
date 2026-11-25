@@ -6,7 +6,7 @@ export const BOARD_COMMAND_SPECS: CommandSpec[] = [
     path: ['board', 'spawn-console'],
     summary: 'Put a worker (or lead) agent console on the worktree Board with a prompt',
     usage:
-      'dobius board spawn-console --worktree <selector> --agent <tui-agent> --title <text> --lead <profile> (--prompt-file <path> | --prompt <text>) [--task <id>] [--role worker|lead] [--command-override <cmd>] [--json]',
+      'dobius board spawn-console --worktree <selector> --agent <tui-agent> --title <text> --lead <profile> (--prompt-file <path> | --prompt <text>) [--task <id>] [--role worker|lead] [--command-override <cmd>] [--workdir <selector>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'worktree',
@@ -17,17 +17,20 @@ export const BOARD_COMMAND_SPECS: CommandSpec[] = [
       'lead',
       'task',
       'role',
-      'command-override'
+      'command-override',
+      'workdir'
     ],
     notes: [
       'Caps are enforced by Dobius+: at most 4 workers per lead and 6 workers per board. A refused spawn exits non-zero with worker_cap_reached.',
       'The prompt is typed into the agent after it is ready; it never goes on the launch command line. --prompt-file is read by Dobius+ (regular file, at most 64 KB).',
       'The card role becomes worker:<lead> or lead:<lead>; `dobius board consoles` lists them.',
-      'Returns a requestId once the Board has been asked to spawn; the console appears a moment later.'
+      'Returns a requestId once the Board has been asked to spawn; the console appears a moment later.',
+      '--workdir puts the agent in another managed worktree while the card stays on the --worktree Board (a workspace such as BUGS). `--workdir active` = the worktree of the current directory. Bug auto-fix worktrees are refused.'
     ],
     examples: [
       'dobius board spawn-console --worktree active --agent codex --title "W1 · task-42" --prompt-file ./briefs/task-42.md --lead lead-acme --task task-42 --json',
-      'dobius board spawn-console --worktree active --agent hermes --title "Lead · acme" --lead lead-acme --role lead --command-override "hermes -p lead-acme chat --tui"'
+      'dobius board spawn-console --worktree active --agent hermes --title "Lead · acme" --lead lead-acme --role lead --command-override "hermes -p lead-acme chat --tui"',
+      'dobius board spawn-console --worktree name:BUGS --workdir active --agent claude --title "Fix · task-7" --prompt-file ./briefs/task-7.md --lead lead-acme --task task-7'
     ]
   },
   {
@@ -81,7 +84,8 @@ export const BOARD_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['board', 'agent-control'],
-    summary: 'Pause or stop an agent driving Board tiles (resume, take over, approve and deny are Board-only)',
+    summary:
+      'Pause or stop an agent driving Board tiles (resume, take over, approve and deny are Board-only)',
     usage: 'dobius board agent-control --agent <agentId> --action pause|stop [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'agent', 'action'],
     notes: [

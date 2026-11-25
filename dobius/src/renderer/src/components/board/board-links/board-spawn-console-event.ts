@@ -11,6 +11,8 @@ import { getBoard, type BoardState } from '@/store/slices/board'
 import { checkWorkerCaps, parseLeadConsoleRole } from '../../../../../shared/lead-caps'
 import type { RuntimeBoardSpawnConsoleEvent } from '../../../../../shared/runtime-client-events'
 import { isTuiAgent } from '../../../../../shared/tui-agent-config'
+import { workdirLaunchCommand } from './board-workdir-command'
+import { CLIENT_PLATFORM } from '@/lib/new-workspace'
 import { BOARD_CHROME_INSETS } from '../board-canvas/board-reveal'
 import {
   BOARD_CONSOLE_SIZE,
@@ -133,6 +135,20 @@ export function handleBoardSpawnConsoleEvent(
       return 'refused'
     }
   }
+  if (event.workdirPath && CLIENT_PLATFORM === 'win32') {
+    // ponytail: the workdir hop is a POSIX `cd &&`; add a PowerShell form when Windows leads exist.
+    console.warn('boardSpawnConsole refused: workdir is not supported on Windows', event.requestId)
+    return 'refused'
+  }
+  const commandOverride = event.workdirPath
+    ? workdirLaunchCommand(
+        agent,
+        event.workdirPath,
+        event.commandOverride,
+        state.settings?.agentCmdOverrides?.[agent],
+        CLIENT_PLATFORM
+      )
+    : event.commandOverride
   const knownBefore = new Set((state.tabsByWorktree[worktreeId] ?? []).map((t) => t.id))
   const result = launchAgentInNewTab({
     agent,
@@ -140,7 +156,7 @@ export function handleBoardSpawnConsoleEvent(
     ...(event.prompt ? { prompt: event.prompt } : {}),
     promptDelivery: 'submit-after-ready',
     launchSource: 'unknown',
-    ...(event.commandOverride ? { agentCommandOverride: event.commandOverride } : {})
+    ...(commandOverride ? { agentCommandOverride: commandOverride } : {})
   })
   if (!result) {
     reportNotStarted()
