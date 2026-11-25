@@ -5,8 +5,8 @@ import { translate } from '@/i18n/i18n'
 import { getSettingsForWorktreeRuntimeOwner } from '@/lib/worktree-runtime-owner'
 import { searchRuntimeRepoBaseRefs } from '@/runtime/runtime-repo-client'
 import { useAppStore } from '@/store'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree-id'
 import { filterBranches } from './board-card-extras'
+import { boardProjectIdOf } from '../board-route/board-room-project'
 
 const LIMIT = 200
 
@@ -22,7 +22,7 @@ export function BranchesCard({ worktreeId }: { worktreeId: string }): React.JSX.
     setError(null)
     searchRuntimeRepoBaseRefs(
       getSettingsForWorktreeRuntimeOwner(useAppStore.getState(), worktreeId),
-      getRepoIdFromWorktreeId(worktreeId),
+      boardProjectIdOf(worktreeId),
       '',
       LIMIT
     ).then(

@@ -9,7 +9,6 @@ import { getBoard } from '@/store/slices/board'
 import type { Automation } from '../../../../../shared/automations-types'
 import { LOOP_PLACEHOLDER_RRULE, newLoopState } from '../../../../../shared/automation-loops'
 import { isTuiAgent } from '../../../../../shared/tui-agent-config'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree-id'
 import { notifyAutomationsChanged, useBoardLoops } from './board-loop-list'
 import type { BoardLoopTemplate } from './board-loop-templates'
 import { BoardLoopForm } from './BoardLoopForm'
@@ -25,6 +24,7 @@ import {
   loopTargetTabIds,
   type LoopFormValues
 } from './loop-form'
+import { boardProjectIdOf } from '../board-route/board-room-project'
 
 type Draft = { form: LoopFormValues; templateId: string | null }
 
@@ -76,7 +76,7 @@ export function BoardLoopsPanel({ worktreeId }: { worktreeId: string }): React.J
             ? form.instruction.trim() || form.goal.trim()
             : form.instruction.trim(),
         agentId: agentKind && isTuiAgent(agentKind) ? agentKind : 'claude',
-        projectId: getRepoIdFromWorktreeId(worktreeId),
+        projectId: boardProjectIdOf(worktreeId),
         workspaceMode: 'existing',
         workspaceId: worktreeId,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,

@@ -11,7 +11,6 @@ import {
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { getBoard } from '@/store/slices/board'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree-id'
 import {
   MEMORY_GLOBAL_SCOPE,
   buildMemoryBrief,
@@ -20,11 +19,14 @@ import {
 import { listMemoryEntries } from '../board-studios/memory-entry-store'
 import type { CardBodyProps } from './card-body-props'
 import { memoryPushTargets, pushMemoryToConsoles, type MemoryPushCounts } from './memory-push'
+import { boardProjectIdOf } from '../board-route/board-room-project'
 
 /** This repo's active facts first, then global ones. */
 export async function loadBriefEntries(worktreeId: string): Promise<MemoryEntry[]> {
   const [repo, global] = await Promise.all([
-    listMemoryEntries(getRepoIdFromWorktreeId(worktreeId)),
+    listMemoryEntries(
+      boardProjectIdOf(worktreeId)
+    ),
     listMemoryEntries(MEMORY_GLOBAL_SCOPE)
   ])
   return [...repo, ...global]

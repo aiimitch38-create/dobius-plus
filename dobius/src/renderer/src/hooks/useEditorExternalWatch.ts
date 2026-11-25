@@ -115,6 +115,16 @@ let cachedGitStatusHugeByWorktree: AppState['gitStatusHugeByWorktree'] | null = 
 let cachedSshConnectionStates: AppState['sshConnectionStates'] | null = null
 let cachedWatchedTargetsSnapshot: WatchedTargetsSnapshot = { targets: [], targetsKey: '' }
 
+function sharesLocalWatch(a: WatchedTarget, b: WatchedTarget): boolean {
+  return (
+    !a.runtimeEnvironmentId &&
+    !b.runtimeEnvironmentId &&
+    (a.connectionId ?? null) === (b.connectionId ?? null) &&
+    normalizeRuntimePathForComparison(a.worktreePath) ===
+      normalizeRuntimePathForComparison(b.worktreePath)
+  )
+}
+
 export function getWatchedTargetKey(target: WatchedTarget): string {
   // Why: SSH worktrees can exist in the store before their remote filesystem
   // provider is ready. Include connectionId so a local/unknown placeholder
@@ -318,7 +328,9 @@ export function useEditorExternalWatch(): void {
       if (remoteUnsubscribe) {
         remoteUnsubscribe()
         remoteWatchUnsubsRef.current.delete(key)
-      } else {
+      } else if (!nextTargets.some((t) => sharesLocalWatch(t, target))) {
+        // Why the check: main keys local watches by folder, so a room and the main checkout
+        // on one folder share a subscription; drop it only when its last user goes.
         void window.api.fs.unwatchWorktree({
           worktreePath: target.worktreePath,
           connectionId: target.connectionId
@@ -388,7 +400,7 @@ export function useEditorExternalWatch(): void {
     const remoteWatchUnsubs = remoteWatchUnsubsRef.current
     const { handleFsChanged, dispose } = createExternalWatchEventHandler(
       (worktreePath, runtimeEnvironmentId) =>
-        targetsRef.current.find(
+        targetsRef.current.filter(
           (t) =>
             normalizeRuntimePathForComparison(t.worktreePath) ===
               normalizeRuntimePathForComparison(worktreePath) &&
@@ -439,7 +451,7 @@ export function createExternalWatchEventHandler(
   findTarget: (
     worktreePath: string,
     runtimeEnvironmentId: string | null
-  ) => WatchedTarget | undefined
+  ) => WatchedTarget | readonly WatchedTarget[] | undefined
 ): {
   handleFsChanged: (payload: FsChangedPayload, runtimeEnvironmentId?: string | null) => void
   dispose: () => void
@@ -459,8 +471,10 @@ export function createExternalWatchEventHandler(
     payload: FsChangedPayload,
     runtimeEnvironmentId: string | null = null
   ): void => {
-    const target = findTarget(payload.worktreePath, runtimeEnvironmentId)
-    if (!target) {
+    const found = findTarget(payload.worktreePath, runtimeEnvironmentId)
+    const targets: readonly WatchedTarget[] =
+      found === undefined ? [] : Array.isArray(found) ? found : [found as WatchedTarget]
+    if (targets.length === 0) {
       return
     }
     // Why: this app-level hook owns worktree watcher subscriptions. Other
@@ -468,10 +482,18 @@ export function createExternalWatchEventHandler(
     if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
       window.dispatchEvent(
         new CustomEvent<WorktreeFileChangeEventDetail>(DOBIUS_WORKTREE_FILE_CHANGE_EVENT, {
-          detail: { payload, runtimeEnvironmentId: target.runtimeEnvironmentId }
+          detail: { payload, runtimeEnvironmentId: targets[0].runtimeEnvironmentId }
         })
       )
     }
+    // Why every target: Board rooms share the main checkout's folder, so one folder event
+    // belongs to each workspace with files open there.
+    for (const target of targets) {
+      handleTarget(payload, target)
+    }
+  }
+
+  const handleTarget = (payload: FsChangedPayload, target: WatchedTarget): void => {
 
     // Why: collect create/update paths first so we can cancel any pending
     // same-path delete before scheduling a new one. This is what absorbs

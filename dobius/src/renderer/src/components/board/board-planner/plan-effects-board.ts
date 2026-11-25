@@ -28,7 +28,7 @@ import type { PlanStudio } from './plan-schema'
 import { cardEffects } from './plan-effects-cards'
 import { gitEffect } from './plan-effects-git'
 import { pickWorkspace } from './plan-workspace'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree-id'
+import { boardProjectIdOf } from '../board-route/board-room-project'
 
 export type PlanConfirm = (options: {
   title: string
@@ -264,7 +264,7 @@ export function boardEffects(ctx: BoardEffectsContext): BoardEffects {
     workspace: async (kind, target, text) => {
       if (kind === 'new') {
         state().openModal('new-workspace-composer', {
-          initialRepoId: getRepoIdFromWorktreeId(worktreeId),
+          initialRepoId: boardProjectIdOf(worktreeId),
           telemetrySource: 'sidebar'
         })
         return done(translate('board.plan.newWorkspace', 'Opened New workspace.'))

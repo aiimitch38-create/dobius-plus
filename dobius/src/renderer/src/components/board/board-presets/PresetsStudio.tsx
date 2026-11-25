@@ -7,7 +7,6 @@ import { Input } from '@/components/ui/input'
 import { translate } from '@/i18n/i18n'
 import { presetMetaLine } from './preset-meta'
 import { cn } from '@/lib/utils'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree-id'
 import type { BoardPreset } from './board-preset'
 import { deleteBoardPreset, listBoardPresets, saveBoardPreset } from './board-preset-store'
 import {
@@ -32,6 +31,7 @@ import { catalogDiagram, userDiagram, type DiagramModel } from './preset-diagram
 import { PresetDetail, type PresetExtraRow } from './PresetDetail'
 import { presetAgentLabel } from './PresetAgentIcon'
 import { PresetDiagram } from './PresetDiagram'
+import { boardProjectIdOf } from '../board-route/board-room-project'
 
 type Selection =
   | { kind: 'catalog'; preset: PresetDefinition }
@@ -169,7 +169,7 @@ export function PresetsStudio({
   onDone: () => void
 }): React.JSX.Element {
   const catalog = useMemo(() => presetCatalog(), [])
-  const repoId = getRepoIdFromWorktreeId(worktreeId)
+  const repoId = boardProjectIdOf(worktreeId)
   const confirm = useConfirmationDialog()
   const [userPresets, setUserPresets] = useState<BoardPreset[]>([])
   const [selection, setSelection] = useState<Selection>({ kind: 'catalog', preset: catalog[0] })

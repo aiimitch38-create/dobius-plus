@@ -1,4 +1,5 @@
-import type { AppState } from '@/store'
+import { useAppStore, type AppState } from '@/store'
+import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree-id'
 import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
 import { areRuntimePathsEqual } from '../../../../../shared/worktree-ownership'
 import { localRooms, repoIdForRoom } from './board-workspace-tabs'
@@ -46,4 +47,12 @@ export function boardPortOwner(
     (w) => roomPath !== undefined && areRuntimePathsEqual(w.path, roomPath)
   )
   return { repoId, ownerId: checkout?.id ?? workspaceId }
+}
+
+/** Project id for a Board workspace, rooms included; falls back to the id's own repo part. */
+export function boardProjectIdOf(workspaceId: string): string {
+  return (
+    boardRepoIdForWorkspace(useAppStore.getState(), workspaceId) ??
+    getRepoIdFromWorktreeId(workspaceId)
+  )
 }

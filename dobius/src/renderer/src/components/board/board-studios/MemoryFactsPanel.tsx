@@ -22,11 +22,15 @@ import { addCardAtViewCenter } from './add-card-at-view-center'
 import { StudioEmptyState } from './StudioEmptyState'
 import { EntryRow, FIELD, ProposalsReview } from './MemoryFactRows'
 import { useMemoryProposals } from './use-memory-proposals'
+import { boardRepoIdForWorkspace } from '../board-route/board-room-project'
 
 /** Board memory facts for this repo or all repos, with agent scan/refresh. */
 export function MemoryFactsPanel({ worktreeId }: { worktreeId: string | null }): React.JSX.Element {
   const [scopeKind, setScopeKind] = useState<'repo' | 'global'>(worktreeId ? 'repo' : 'global')
-  const repoScope = worktreeId ? getRepoIdFromWorktreeId(worktreeId) : null
+  // Why: a room's facts belong to the project it sits on, not to the room's own key.
+  const repoScope = useAppStore((s) =>
+    worktreeId ? (boardRepoIdForWorkspace(s, worktreeId) ?? getRepoIdFromWorktreeId(worktreeId)) : null
+  )
   const scope = scopeKind === 'repo' && repoScope ? repoScope : MEMORY_GLOBAL_SCOPE
   const otherScope = scope === MEMORY_GLOBAL_SCOPE ? repoScope : MEMORY_GLOBAL_SCOPE
   const [entries, setEntries] = useState<MemoryEntry[] | null>(null)

@@ -1,9 +1,9 @@
 import { translate } from '@/i18n/i18n'
 import { LOOP_PLACEHOLDER_RRULE, newLoopState } from '../../../../../shared/automation-loops'
 import { isTuiAgent } from '../../../../../shared/tui-agent-config'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree-id'
 import { notifyAutomationsChanged } from '../board-loops/board-loop-list'
 import type { PlannedLoop } from './plan-loop'
+import { boardProjectIdOf } from '../board-route/board-room-project'
 
 /** Saves a confirmed planner loop through the same two IPC calls the Loops studio uses. */
 export async function createPlannedLoop(worktreeId: string, loop: PlannedLoop): Promise<void> {
@@ -13,7 +13,7 @@ export async function createPlannedLoop(worktreeId: string, loop: PlannedLoop): 
     name: loop.form.name.trim() || translate('board.loops.untitled', 'Board loop'),
     prompt: loop.form.instruction.trim(),
     agentId: loop.agentKind && isTuiAgent(loop.agentKind) ? loop.agentKind : 'claude',
-    projectId: getRepoIdFromWorktreeId(worktreeId),
+    projectId: boardProjectIdOf(worktreeId),
     workspaceMode: 'existing',
     workspaceId: worktreeId,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,

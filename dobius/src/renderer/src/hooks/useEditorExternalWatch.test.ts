@@ -250,6 +250,29 @@ describe('createExternalWatchEventHandler tombstone coalescing', () => {
     dispose()
   })
 
+  it('tells every workspace sharing the folder (main checkout and a Board room)', () => {
+    const roomFile = { ...fileNotes, id: 'room-notes', worktreeId: 'folder:r1' }
+    vi.mocked(useAppStore.getState).mockReturnValue({
+      openFiles: [fileNotes, roomFile],
+      setExternalMutation
+    } as never)
+    const target = (worktreeId: string) => ({
+      worktreeId,
+      worktreePath: '/repo',
+      connectionId: undefined,
+      runtimeEnvironmentId: null
+    })
+    const { handleFsChanged, dispose } = createExternalWatchEventHandler(() => [
+      target('wt-1'),
+      target('folder:r1')
+    ])
+    handleFsChanged(payload([{ kind: 'delete', absolutePath: '/repo/notes.md' }]))
+    vi.advanceTimersByTime(200)
+    expect(setExternalMutation).toHaveBeenCalledWith('file-notes', 'deleted')
+    expect(setExternalMutation).toHaveBeenCalledWith('room-notes', 'deleted')
+    dispose()
+  })
+
   it('still sets deleted after the debounce window for a naked delete', () => {
     const { handleFsChanged, dispose } = createExternalWatchEventHandler(findTarget)
     handleFsChanged(payload([{ kind: 'delete', absolutePath: '/repo/notes.md' }]))
