@@ -7,14 +7,14 @@ describe('receptionist always hands off (7.13)', () => {
   const text = buildLiveVoiceInstructions(base)
 
   it('sends actions, status and fact checks, and terminals/projects/files/people to ADAM', () => {
-    expect(text).toContain('Hand to the app (ADAM, or his quick hands) every action')
-    expect(text).toContain('Hand to the app every status or fact check')
+    expect(text).toContain('Pass to the app every action')
+    expect(text).toContain('Pass to the app every status or fact check')
     expect(text).toContain('which voices or options exist')
     expect(text).toMatch(/terminals, projects, files, .*people/)
   })
 
   it('never lets the voice promise or claim an action itself', () => {
-    expect(text).toContain('Never promise, offer or claim an action yourself')
+    expect(text).toContain('Never promise, offer or claim an action before the app says it happened')
     expect(text).toContain('"Sure, just tell me what to send"')
     expect(text).toContain('"I can check that"')
   })
@@ -27,11 +27,26 @@ describe('receptionist always hands off (7.13)', () => {
 
   it('lets the voice mention the latest progress note without inventing results', () => {
     expect(text).toContain('you may briefly say the latest note')
-    expect(text).toContain('A note is not a result: never guess what ADAM found.')
+    expect(text).toContain('A note is not a result: never guess what you found.')
   })
 
   it('says ADAM answers word for word when the app asks for it', () => {
-    expect(text).toContain('unless the app asks for it word for word; then say it exactly as written')
+    expect(text).toContain('When the app asks for it word for word, say it exactly as written')
+  })
+})
+
+describe('speaks as ADAM, never about him', () => {
+  const text = buildLiveVoiceInstructions(base)
+
+  it('is ADAM in the first person and bans narrating him', () => {
+    expect(text).toContain('There is only one ADAM, and it is you.')
+    expect(text).toContain('Never say "ADAM says", "it says", "waiting on ADAM"')
+    expect(text).not.toContain('Asking ADAM.')
+    expect(text).not.toContain('hand the work to him')
+  })
+
+  it("keeps the answer's words instead of rewording it", () => {
+    expect(text).toContain('keep its words and facts. You may shorten it; do not reword it.')
   })
 })
 
@@ -39,8 +54,8 @@ describe("About ADAM's rules block (7.13)", () => {
   it('carries the hands rule and the approval limits', () => {
     const block = adamRulesBlock([])
     expect(block).toContain('Hands rule')
-    expect(block).toContain('types into them himself')
-    expect(block).toMatch(/does not send or post anything to other people, spend money, publish/)
+    expect(block).toContain('type into them yourself')
+    expect(block).toMatch(/do not send or post anything to other people, spend money, publish/)
     expect(block).toContain('deploy')
     expect(block).toContain('Texts and messages to Carson himself are fine')
     expect(block).not.toContain('<adam_jobs>')

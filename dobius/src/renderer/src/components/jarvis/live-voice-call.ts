@@ -42,7 +42,11 @@ export class LiveVoiceCall {
   // microphone or main. Each start owns one generation; a start that resumes
   // after a newer one began closes whatever it opened.
   private generation = 0
-  private snapshot: LiveVoiceSnapshot = { state: 'idle', muted: false, errorText: null }
+  private snapshot: LiveVoiceSnapshot = {
+    state: 'idle',
+    muted: false,
+    errorText: null
+  }
   private readonly transcript: LiveTranscript
   private readonly timers: NamedTimers
   private readonly delegations: LiveDelegations
@@ -147,7 +151,10 @@ export class LiveVoiceCall {
       }
       call.connected = true
       this.link.adopt(result.callToken ?? null)
-      await call.peer.setRemoteDescription({ type: 'answer', sdp: result.answerSdp })
+      await call.peer.setRemoteDescription({
+        type: 'answer',
+        sdp: result.answerSdp
+      })
       if (isCurrent()) {
         this.timers.arm('connect', LIVE_CONNECT_TIMEOUT_MS, () =>
           this.dropped('the call never started')
@@ -171,7 +178,11 @@ export class LiveVoiceCall {
     this.reconnect.reset()
     this.delegations.cancel()
     this.teardown()
-    this.update({ state: errorText ? 'error' : 'idle', errorText, muted: false })
+    this.update({
+      state: errorText ? 'error' : 'idle',
+      errorText,
+      muted: false
+    })
   }
 
   setMuted(muted: boolean): void {
@@ -299,7 +310,9 @@ export class LiveVoiceCall {
     // Why: a drop can land while start() still awaits; that start is retired
     // and its finally no longer runs, so its flag is cleared here.
     this.starting = false
-    this.delegations.cancel()
+    // Why no cancel: ADAM keeps working through a drop; main says his answer
+    // on the new leg (LIVE_RECONNECT_GRACE_MS). The new generation already
+    // retires this leg's waits.
     this.teardown()
     this.update({ state: 'connecting' })
     this.timers.arm('reconnect', delayMs, () => void this.start())

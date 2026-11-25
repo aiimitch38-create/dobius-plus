@@ -1,89 +1,53 @@
 import { randomUUID } from 'node:crypto'
 import type {
-  AdamLookingAt,
-  AdamThreadRow,
-  JarvisAskResult,
   LiveDelegateResult,
-  LiveVoiceNotice,
   OpenAiLiveErrorKind,
   OpenAiLiveFailure
 } from '../../shared/speech-types'
 import type { AdamProgressStep } from '../../shared/adam-progress'
-import type { AdamAskOptions } from './adam-conversation'
 import { liveProgressThrottle, type AdamProgressThrottle } from './adam-progress'
 import { logLiveVoiceProblem } from './live-voice-log'
-import type { QuickHandsDeps } from './live-voice-quick-hands'
 import { LiveQuickTurns } from './live-voice-quick-turns'
-import { LIVE_METER_TICK_MS, type LiveVoiceMeter } from './live-voice-meter'
+import { LIVE_METER_TICK_MS } from './live-voice-meter'
 import { liveVoiceFailure } from './openai-live-session'
-import { spokenFor } from './live-voice-spoken'
+import { LiveReconnectHold } from './live-voice-reconnect-hold'
+import {
+  LIVE_CAP_FORCE_END_MS,
+  LIVE_CAP_REACHED_TEXT,
+  LIVE_CAP_WARNING_TEXT,
+  LIVE_SETUP_RESERVE_SEC,
+  LIVE_STILL_WORKING_TEXT,
+  type LiveVoiceCallsDeps,
+  SETUP_NOT_BILLED
+} from './live-voice-calls-types'
+import { speakableReply, spokenFor } from './live-voice-spoken'
 import {
   callLinesOf,
   delegationIdOf,
   LIVE_CALL_LINES_MAX,
   type LiveDelegation,
+  liveTranscriptRow,
   liveVoiceMessage
 } from './live-voice-message'
 
-export { LIVE_SPOKEN_MAX_CHARS, LIVE_WORD_FOR_WORD_LEAD, speakableReply } from './live-voice-spoken'
+export {
+  LIVE_OWN_ANSWER_LEAD,
+  LIVE_SPOKEN_MAX_CHARS,
+  LIVE_WORD_FOR_WORD_LEAD,
+  speakableReply
+} from './live-voice-spoken'
 export { callLinesOf, liveVoiceMessage } from './live-voice-message'
+export { LIVE_RECONNECT_GRACE_MS } from './live-voice-reconnect-hold'
+export {
+  LIVE_CAP_FORCE_END_MS,
+  LIVE_CAP_REACHED_TEXT,
+  LIVE_CAP_WARNING_TEXT,
+  LIVE_SETUP_RESERVE_SEC,
+  LIVE_STILL_WORKING_TEXT,
+  type LiveVoiceCallsDeps
+} from './live-voice-calls-types'
 
 const LIVE_REQUEST_MAX_CHARS = 4_000
-const LIVE_TRANSCRIPT_MAX_CHARS = 4_000
-
-export const LIVE_STILL_WORKING_TEXT = 'ADAM is still working on the last thing. Ask again when he is done.'
-export const LIVE_CAP_REACHED_TEXT =
-  "Today's live voice spending cap is reached, so this call is ending. You can still type to ADAM on the Board, or raise the cap in Settings, Voice."
-// Why 15 seconds: creating a WebRTC session bills 15 seconds up front
-// (design doc section 1.7), whether or not the call ever connects.
-export const LIVE_SETUP_RESERVE_SEC = 15
-// Why main can end the call: a window that misses or ignores the cap notice
-// must not keep billing. One meter tick after the cap, main ends it.
-export const LIVE_CAP_FORCE_END_MS = 15_000
-// Refusals OpenAI (or main) gave before any session existed: never billed.
-const SETUP_NOT_BILLED: ReadonlySet<OpenAiLiveErrorKind> = new Set([
-  'invalid-offer',
-  'busy',
-  'not-allowed',
-  'not-ready',
-  'no-key',
-  'key-unreadable',
-  'bad-key',
-  'no-access',
-  'no-billing',
-  'rate-limited',
-  'rejected',
-  'over-cap',
-  'meter-unavailable'
-])
-
-export const LIVE_CAP_WARNING_TEXT = "Heads up: about 80 percent of today's live voice budget is used."
-
-export type LiveVoiceCallsDeps = {
-  meter: LiveVoiceMeter
-  capUsd: () => number
-  /** Sends a notice to the window that owns the call. */
-  notify: (notice: LiveVoiceNotice) => void
-  ask: (text: string, options: AdamAskOptions) => Promise<JarvisAskResult>
-  isAdamBusy: () => boolean
-  cancelAdam: () => void
-  lookingAt: () => AdamLookingAt | null
-  appendThread: (row: AdamThreadRow) => Promise<void>
-  /**
-   * Ends the owning window's call without its help. Attempt 1, 2, ... so
-   * the caller can escalate. The meter runs until the call is reported gone.
-   */
-  forceEnd?: (attempt: number) => void
-  /** Instant local answers (terminals, usage) tried before ADAM; absent = ADAM only. */
-  quickHands?: QuickHandsDeps
-  /** The "Read ADAM's facts word for word" setting; absent = off. */
-  wordForWord?: () => boolean
-  /** Writes one line to the live voice log (defaults to the log file). */
-  log?: (source: string, text: string) => void
-  now?: () => number
-  setInterval?: (handler: () => void, ms: number) => unknown
-  clearInterval?: (timer: unknown) => void
-}
 
 /**
  * Main's side of an OpenAI Live call: the spend meter and cap, the delegated
@@ -107,9 +71,11 @@ export class LiveVoiceCalls {
   private quickInFlight = 0
   private readonly log: (source: string, text: string) => void
   private readonly progressNotes: AdamProgressThrottle
+  private readonly reconnectHold: LiveReconnectHold
 
   constructor(private readonly deps: LiveVoiceCallsDeps) {
     this.log = deps.log ?? logLiveVoiceProblem
+    this.reconnectHold = new LiveReconnectHold(deps.notify, this.log)
     this.progressNotes = liveProgressThrottle(deps.notify, () => this.delegation, deps.now)
     this.quickTurns = deps.quickHands
       ? new LiveQuickTurns({
@@ -161,6 +127,11 @@ export class LiveVoiceCalls {
     if (this.ownerId !== null) {
       this.callEnded(this.ownerId)
     }
+    if (this.delegation && this.delegation.ownerId !== ownerId) {
+      // A different window's call: the old one's ADAM turn has no listener.
+      this.cancelDelegation(this.delegation.ownerId)
+    }
+    this.reconnectHold.legStarted(ownerId)
     this.ownerId = ownerId
     this.callToken = randomUUID()
     this.quickTurns?.reset()
@@ -182,8 +153,7 @@ export class LiveVoiceCalls {
     if (ownerId !== this.ownerId) {
       return false
     }
-    const type =
-      event && typeof event === 'object' ? (event as { type?: unknown }).type : undefined
+    const type = event && typeof event === 'object' ? (event as { type?: unknown }).type : undefined
     if (type === 'paused') {
       this.deps.meter.setStandby(true)
     } else if (type === 'resumed') {
@@ -207,13 +177,25 @@ export class LiveVoiceCalls {
       this.timer = null
     }
     this.deps.meter.stop()
-    this.cancelDelegation(ownerId)
+    const current = this.delegation
+    if (current?.ownerId !== ownerId) {
+      this.cancelDelegation(ownerId)
+      return
+    }
+    // Why not cancel now: a drop is usually followed by a reconnect from the
+    // same window. A hang-up cancels on its own (jarvis:liveCancel) first.
+    this.stopGeneration += 1
+    this.quickTurns?.dropPending()
+    this.reconnectHold.keep(
+      () => this.ownerId === null && this.delegation === current && this.cancelDelegation(ownerId)
+    )
   }
 
   tick(): void {
     if (this.ownerId === null) {
       return
     }
+    this.reconnectHold.flush(this.ownerId)
     const status = this.deps.meter.status(this.deps.capUsd())
     if (status.overCap) {
       // Why every tick: a window that missed the first notice still hangs up.
@@ -222,7 +204,9 @@ export class LiveVoiceCalls {
       this.capReachedAt ??= now
       if (now - this.capReachedAt >= LIVE_CAP_FORCE_END_MS) {
         this.forceAttempts += 1
-        console.warn(`[jarvis-live] cap reached and the call is still open; ending it (try ${this.forceAttempts})`)
+        console.warn(
+          `[jarvis-live] cap reached and the call is still open; ending it (try ${this.forceAttempts})`
+        )
         this.deps.forceEnd?.(this.forceAttempts)
       }
       return
@@ -249,7 +233,11 @@ export class LiveVoiceCalls {
     const isCurrent = (): boolean =>
       this.ownerId === ownerId && this.callToken === callToken && this.stopGeneration === generation
     const windowLines = callLinesOf(raw.callLines)
-    const timing = { outcome: 'error', quickMs: null as number | null, adamMs: null as number | null }
+    const timing = {
+      outcome: 'error',
+      quickMs: null as number | null,
+      adamMs: null as number | null
+    }
     let token: symbol | null = null
     try {
       // Why before the busy check: a quick hand never touches ADAM's turn, so it
@@ -279,19 +267,27 @@ export class LiveVoiceCalls {
       this.delegation = { ownerId, token, delegationId, callToken }
       this.progressNotes.reset()
       const adamStart = clock()
-      const lines =
-        this.quickTurns?.contextLines(windowLines, LIVE_CALL_LINES_MAX) ?? windowLines
-      const result = await this.deps.ask(
-        liveVoiceMessage(request, this.deps.lookingAt(), lines),
-        { source: 'voice', said: request }
-      )
+      const lines = this.quickTurns?.contextLines(windowLines, LIVE_CALL_LINES_MAX) ?? windowLines
+      const result = await this.deps.ask(liveVoiceMessage(request, this.deps.lookingAt(), lines), {
+        source: 'voice',
+        said: request
+      })
       timing.adamMs = clock() - adamStart
       timing.outcome = 'adam'
       // Why re-check after the await: a hang-up or a new call while ADAM
       // worked means nobody is listening for this answer any more.
       // A "stop" clears the token: even an answer that finished meanwhile
       // must not be spoken.
-      if (this.ownerId !== ownerId || this.delegation?.token !== token) {
+      if (this.delegation?.token !== token) {
+        return { ok: true, kind: 'cancelled', speak: '' }
+      }
+      if (this.ownerId !== ownerId || this.callToken !== callToken) {
+        // The leg that asked dropped while ADAM worked. Same window: keep the
+        // answer for the leg that replaced it (or the one still connecting).
+        if (result.kind !== 'cancelled') {
+          this.reconnectHold.hold(ownerId, speakableReply(result.text))
+          this.reconnectHold.flush(this.ownerId)
+        }
         return { ok: true, kind: 'cancelled', speak: '' }
       }
       const speak = spokenFor(result, this.deps.wordForWord?.() === true)
@@ -337,21 +333,12 @@ export class LiveVoiceCalls {
     if (ownerId !== this.ownerId) {
       return false
     }
-    const raw = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
-    const role = raw.role === 'user' || raw.role === 'assistant' ? raw.role : null
-    const text = typeof raw.text === 'string' ? raw.text.trim() : ''
-    const itemId =
-      typeof raw.itemId === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(raw.itemId) ? raw.itemId : ''
-    if (!role || !text || !itemId) {
+    const row = liveTranscriptRow(this.callToken, payload)
+    if (!row) {
       return false
     }
     try {
-      await this.deps.appendThread({
-        id: `live:${this.callToken}:${itemId}:${role}`,
-        role,
-        text: text.slice(0, LIVE_TRANSCRIPT_MAX_CHARS),
-        voice: true
-      })
+      await this.deps.appendThread(row)
       return true
     } catch (error) {
       // Why caught: the store rejects a failed disk write (the row stays in

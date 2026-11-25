@@ -6,6 +6,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Store } from '../persistence'
 import { localDayKey } from './live-voice-meter'
+import { LIVE_OWN_ANSWER_LEAD } from './live-voice-spoken'
 import type * as LiveVoiceSettingsModule from '../../shared/live-voice-settings'
 
 type Handler = (...args: unknown[]) => unknown
@@ -427,7 +428,7 @@ describe('OpenAI Live session IPC', () => {
       {
         voice: 'cedar',
         idleTimeoutSec: 45,
-        instructions: expect.stringContaining('You are the voice of ADAM')
+        instructions: expect.stringContaining('There is only one ADAM, and it is you.')
       },
       { signal: expect.any(AbortSignal) }
     )
@@ -632,7 +633,7 @@ describe('OpenAI Live session IPC', () => {
     expect(await delegate(from(contents), { request: 'status?', callToken: token })).toEqual({
       ok: true,
       kind: 'answer',
-      speak: 'Adam Hermes reply'
+      speak: `${LIVE_OWN_ANSWER_LEAD}Adam Hermes reply`
     })
     expect(adam.ask).toHaveBeenCalledWith(expect.stringContaining('"status?"'))
   })

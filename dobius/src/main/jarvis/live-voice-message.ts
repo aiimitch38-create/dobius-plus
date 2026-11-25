@@ -1,5 +1,5 @@
 // What ADAM is sent for one spoken request on a live call.
-import type { AdamLookingAt } from '../../shared/speech-types'
+import type { AdamLookingAt, AdamThreadRow } from '../../shared/speech-types'
 import { coreOfRequest } from './live-voice-quick-hands'
 
 export const LIVE_CALL_LINES_MAX = 8
@@ -81,4 +81,25 @@ export function liveVoiceMessage(
     encodeUntrusted(request),
     '</carson_message>'
   ].join('\n')
+}
+
+const LIVE_TRANSCRIPT_MAX_CHARS = 4_000
+
+/** A spoken line from the window, checked, as a thread row; null = not a valid line. */
+export function liveTranscriptRow(callToken: string, payload: unknown): AdamThreadRow | null {
+  const raw = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
+  const role = raw.role === 'user' || raw.role === 'assistant' ? raw.role : null
+  const text = typeof raw.text === 'string' ? raw.text.trim() : ''
+  const itemId =
+    typeof raw.itemId === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(raw.itemId) ? raw.itemId : ''
+  if (!role || !text || !itemId) {
+    return null
+  }
+  // Why the call token in the id: stable within a call, so a resent line is saved once.
+  return {
+    id: `live:${callToken}:${itemId}:${role}`,
+    role,
+    text: text.slice(0, LIVE_TRANSCRIPT_MAX_CHARS),
+    voice: true
+  }
 }

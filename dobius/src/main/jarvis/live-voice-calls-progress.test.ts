@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JarvisAskResult, LiveVoiceNotice } from '../../shared/speech-types'
-import { LIVE_WORD_FOR_WORD_LEAD, LiveVoiceCalls } from './live-voice-calls'
+import { LIVE_OWN_ANSWER_LEAD, LIVE_WORD_FOR_WORD_LEAD, LiveVoiceCalls } from './live-voice-calls'
 import { LiveVoiceMeter } from './live-voice-meter'
 
 let dir = ''
@@ -107,7 +107,7 @@ describe('read facts word for word (7.13)', () => {
   }
 
   it('is off by default: the answer goes as is, for the voice to put in its own words', async () => {
-    expect(await spoken()).toBe('The port is 8421.')
+    expect(await spoken()).toBe(`${LIVE_OWN_ANSWER_LEAD}The port is 8421.`)
   })
 
   it('when on, asks the voice to say the answer exactly', async () => {

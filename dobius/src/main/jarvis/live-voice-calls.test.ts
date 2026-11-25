@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AdamThreadRow, JarvisAskResult, LiveVoiceNotice } from '../../shared/speech-types'
 import {
   LIVE_CAP_REACHED_TEXT,
+  LIVE_OWN_ANSWER_LEAD,
+  LIVE_RECONNECT_GRACE_MS,
   LIVE_SPOKEN_MAX_CHARS,
   LIVE_STILL_WORKING_TEXT,
   LiveVoiceCalls,
@@ -168,7 +170,11 @@ describe('quick hands', () => {
     const answer = calls.delegate(7, { request: 'type up a plan for the login page' })
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
     pending?.resolve({ kind: 'answer', text: 'Done.' })
-    await expect(answer).resolves.toEqual({ ok: true, kind: 'answer', speak: 'Done.' })
+    await expect(answer).resolves.toEqual({
+      ok: true,
+      kind: 'answer',
+      speak: `${LIVE_OWN_ANSWER_LEAD}Done.`
+    })
     expect(timingLines()).toEqual([
       expect.stringMatching(/^adam \d+ms quick=\d+ms hermes=\d+ms$/)
     ])
@@ -192,7 +198,7 @@ describe('quick hands', () => {
     const answer = calls.delegate(7, { request: 'type yes into backend' })
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
     pending?.resolve({ kind: 'answer', text: 'Left it alone.' })
-    await expect(answer).resolves.toMatchObject({ speak: 'Left it alone.' })
+    await expect(answer).resolves.toMatchObject({ speak: `${LIVE_OWN_ANSWER_LEAD}Left it alone.` })
     expect(log).toHaveBeenCalledWith('quick-hand', 'terminal is waiting on a permission prompt')
   })
 
@@ -451,7 +457,7 @@ describe('delegation round trip', () => {
     await expect(answer).resolves.toEqual({
       ok: true,
       kind: 'answer',
-      speak: 'Two agents are running. See wb/live-call.'
+      speak: `${LIVE_OWN_ANSWER_LEAD}Two agents are running. See wb/live-call.`
     })
   })
 
@@ -509,9 +515,53 @@ describe('delegation round trip', () => {
     const calls = makeCalls()
     calls.callStarted(7)
     const answer = calls.delegate(7, { request: 'long job' })
+    expect(calls.cancelDelegation(7)).toBe(true)
     calls.report(7, { type: 'closed' })
     expect(cancelAdam).toHaveBeenCalledTimes(1)
     await expect(answer).resolves.toMatchObject({ kind: 'cancelled', speak: '' })
+  })
+
+  it('a dropped leg keeps the ADAM turn and says his answer on the new leg', async () => {
+    const calls = makeCalls()
+    calls.callStarted(7)
+    const answer = calls.delegate(7, { request: 'long job' })
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+    calls.report(7, { type: 'closed' })
+    expect(cancelAdam).not.toHaveBeenCalled()
+    calls.callStarted(7)
+    pending?.resolve({ kind: 'answer', text: '**Sent** it to Elena.' })
+    await expect(answer).resolves.toMatchObject({ kind: 'cancelled', speak: '' })
+    expect(notices).toContainEqual({ kind: 'adam-says', text: 'Sent it to Elena.', answer: true })
+    expect(cancelAdam).not.toHaveBeenCalled()
+  })
+
+  it('an answer that lands between legs is said once the new leg starts', async () => {
+    const calls = makeCalls()
+    calls.callStarted(7)
+    const answer = calls.delegate(7, { request: 'long job' })
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+    calls.report(7, { type: 'closed' })
+    pending?.resolve({ kind: 'answer', text: 'Done.' })
+    await answer
+    expect(notices.filter((notice) => notice.kind === 'adam-says')).toEqual([])
+    calls.callStarted(7)
+    calls.tick()
+    expect(notices).toContainEqual({ kind: 'adam-says', text: 'Done.', answer: true })
+  })
+
+  it('cancels the kept turn when no leg comes back in time', async () => {
+    vi.useFakeTimers()
+    try {
+      const calls = makeCalls()
+      calls.callStarted(7)
+      void calls.delegate(7, { request: 'long job' })
+      await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+      calls.report(7, { type: 'closed' })
+      vi.advanceTimersByTime(LIVE_RECONNECT_GRACE_MS + 1)
+      expect(cancelAdam).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('does not cancel a turn the call did not start', () => {

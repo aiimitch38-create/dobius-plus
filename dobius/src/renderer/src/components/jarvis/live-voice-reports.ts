@@ -20,6 +20,7 @@ import { tapLiveMessages } from './live-voice-tap'
 import {
   adamSaysNoteEvent,
   adamSaysSayNowEvent,
+  LIVE_COMMENTARY_MAX_CHARS,
   parseLiveEvent,
   sayNowEvent,
   thinkingEvent
@@ -90,7 +91,7 @@ export class LiveVoiceReportingCall extends LiveVoiceCall {
       return
     }
     if (notice.kind === 'adam-says') {
-      this.holdAdamSays(notice.text)
+      this.holdAdamSays(notice.text, notice.answer === true)
       return
     }
     if (notice.kind !== 'report') {
@@ -123,13 +124,13 @@ export class LiveVoiceReportingCall extends LiveVoiceCall {
     this.progressNotes.reset()
   }
 
-  private holdAdamSays(text: unknown): void {
+  private holdAdamSays(text: unknown, answer = false): void {
     if (!this.active || typeof text !== 'string' || !text.trim()) {
       return
     }
-    this.adamSays = [...this.adamSays, text.trim().slice(0, ADAM_NOTIFY_MAX_CHARS)].slice(
-      -ADAM_SAYS_HELD_MAX
-    )
+    // Why a larger cap for an answer: main already fitted it to be spoken.
+    const cap = answer ? LIVE_COMMENTARY_MAX_CHARS : ADAM_NOTIFY_MAX_CHARS
+    this.adamSays = [...this.adamSays, text.trim().slice(0, cap)].slice(-ADAM_SAYS_HELD_MAX)
     if (this.timer === null) {
       this.watch()
     }
