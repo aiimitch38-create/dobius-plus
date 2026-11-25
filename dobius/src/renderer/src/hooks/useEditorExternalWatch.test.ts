@@ -397,6 +397,42 @@ describe('createExternalWatchEventHandler tombstone coalescing', () => {
     dispose()
   })
 
+  it('reloads the same file in another workspace on that folder after a save', async () => {
+    const roomFile = { ...fileNotes, id: 'room-notes', worktreeId: 'folder:r1' }
+    vi.mocked(useAppStore.getState).mockReturnValue({
+      openFiles: [fileNotes, roomFile],
+      setExternalMutation
+    } as never)
+    vi.mocked(getOpenFilesForExternalFileChange).mockImplementation(((
+      _files: unknown,
+      n: {
+        worktreeId: string
+      }
+    ) => [n.worktreeId === 'folder:r1' ? roomFile : fileNotes]) as never)
+    const readFile = vi.fn().mockResolvedValue({ content: 'dobius save', isBinary: false })
+    vi.stubGlobal('window', { api: { fs: { readFile } } })
+    const target = (worktreeId: string) => ({
+      worktreeId,
+      worktreePath: '/repo',
+      connectionId: undefined,
+      runtimeEnvironmentId: null
+    })
+    const { handleFsChanged, dispose } = createExternalWatchEventHandler(() => [
+      target('wt-1'),
+      target('folder:r1')
+    ])
+
+    recordSelfWrite('/repo/notes.md', 'dobius save', null, 'wt-1')
+    handleFsChanged(payload([{ kind: 'update', absolutePath: '/repo/notes.md' }]))
+    await vi.advanceTimersByTimeAsync(100)
+
+    const reloaded = vi
+      .mocked(notifyEditorExternalFileChange)
+      .mock.calls.map((c) => c[0].worktreeId)
+    expect(reloaded).toEqual(['folder:r1'])
+    dispose()
+  })
+
   it('still suppresses the watcher echo from Dobius self-writes', async () => {
     vi.mocked(useAppStore.getState).mockReturnValue({
       openFiles: [fileNotes],

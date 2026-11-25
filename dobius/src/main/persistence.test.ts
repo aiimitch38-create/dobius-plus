@@ -3035,6 +3035,38 @@ describe('Store', () => {
     expect(store.getRepo('sibling')?.projectGroupId).toBe(sibling.id)
   })
 
+  it('deleteProjectGroup keeps Board rooms of kept projects in a surviving group', async () => {
+    const store = await createStore()
+    const group = store.createProjectGroup({ name: 'Platform', createdFrom: 'manual' })
+    const other = store.createProjectGroup({ name: 'Other', createdFrom: 'manual' })
+    store.addRepo(makeRepo({ id: 'app', path: '/app', projectGroupId: group.id }))
+    store.addRepo(makeRepo({ id: 'moved', path: '/moved', projectGroupId: other.id }))
+    const room = store.createFolderWorkspace({
+      projectGroupId: group.id,
+      name: 'BUGS',
+      folderPath: '/app'
+    })
+    const stray = store.createFolderWorkspace({
+      projectGroupId: group.id,
+      name: 'Old',
+      folderPath: '/moved'
+    })
+    const loose = store.createFolderWorkspace({
+      projectGroupId: group.id,
+      name: 'X',
+      folderPath: '/none'
+    })
+
+    expect(store.deleteProjectGroup(group.id)).toBe(true)
+
+    const newGroupId = store.getRepo('app')?.projectGroupId
+    expect(newGroupId).toBeTruthy()
+    expect(newGroupId).not.toBe(group.id)
+    expect(store.getFolderWorkspace(room.id)?.projectGroupId).toBe(newGroupId)
+    expect(store.getFolderWorkspace(stray.id)?.projectGroupId).toBe(other.id)
+    expect(store.getFolderWorkspace(loose.id)).toBeUndefined()
+  })
+
   it('adapts flat folder-scan groups into sparse nested folder scopes on load', async () => {
     writeDataFile({
       schemaVersion: 1,

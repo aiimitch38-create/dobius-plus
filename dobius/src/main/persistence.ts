@@ -177,7 +177,10 @@ import {
   normalizeWorkspaceStatuses
 } from '../shared/workspace-statuses'
 import { clampMarkdownTocPanelWidth } from '../shared/markdown-toc-panel-width'
-import { isLegacyRepoForExternalWorktreeVisibility } from '../shared/worktree-ownership'
+import {
+  areRuntimePathsEqual,
+  isLegacyRepoForExternalWorktreeVisibility
+} from '../shared/worktree-ownership'
 import { sanitizeRepoIcon } from '../shared/repo-icon'
 import { normalizeRepoBadgeColor } from '../shared/repo-badge-color'
 import {
@@ -4198,6 +4201,34 @@ export class Store {
     return group
   }
 
+  /**
+   * Board rooms sit on a kept project's folder. Why: deleting a group keeps its projects, so
+   * their rooms move to the project's group (a new one if it has none) instead of being lost.
+   */
+  private rehomeProjectRooms(deletedGroupIds: ReadonlySet<string>): void {
+    const groupForRepo = new Map<string, string>()
+    for (const workspace of this.state.folderWorkspaces ?? []) {
+      if (!deletedGroupIds.has(workspace.projectGroupId) || !workspace.folderPath) {
+        continue
+      }
+      const repo = this.state.repos.find(
+        (r) => !r.connectionId && areRuntimePathsEqual(r.path, workspace.folderPath)
+      )
+      if (!repo) {
+        continue
+      }
+      let groupId = groupForRepo.get(repo.id) ?? repo.projectGroupId ?? null
+      if (!groupId || deletedGroupIds.has(groupId)) {
+        groupId = this.createProjectGroup({ name: repo.displayName, createdFrom: 'manual' }).id
+        this.state.repos = this.state.repos.map((r) =>
+          r.id === repo.id ? { ...r, projectGroupId: groupId } : r
+        )
+      }
+      groupForRepo.set(repo.id, groupId)
+      workspace.projectGroupId = groupId
+    }
+  }
+
   deleteProjectGroup(groupId: string): boolean {
     const before = this.state.projectGroups?.length ?? 0
     const deletedGroupIds = getProjectGroupSubtreeIds(this.state.projectGroups ?? [], groupId)
@@ -4214,6 +4245,7 @@ export class Store {
         ? { ...repo, projectGroupId: null }
         : repo
     )
+    this.rehomeProjectRooms(deletedGroupIds)
     for (const workspace of this.state.folderWorkspaces ?? []) {
       if (deletedGroupIds.has(workspace.projectGroupId)) {
         this.state.workspaceSession = removeWorkspaceSessionOwner(

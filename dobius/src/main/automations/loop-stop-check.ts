@@ -11,6 +11,7 @@ import type { Repo } from '../../shared/types'
 import { loopTabIdsFromBoards } from './board-group-members'
 import type { LoopTerminals } from './loop-terminals'
 import { splitWorktreeIdForFilesystem } from '../../shared/worktree-id'
+import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import { runAutomationPrecheck } from './precheck-runner'
 
 export type StopCheckResult = { exitCode: number | null; error: string | null }
@@ -23,8 +24,29 @@ export type LoopStopCheck = (command: string, worktreeId: string) => Promise<Sto
  * path lives on this machine or on an SSH host, so the command runs where the
  * loop's consoles work and never in the app's own directory.
  */
-export function createLoopStopCheck(getRepo: (repoId: string) => Repo | undefined): LoopStopCheck {
+export function createLoopStopCheck(
+  getRepo: (repoId: string) => Repo | undefined,
+  getFolderWorkspace?: (
+    id: string
+  ) => { folderPath: string; connectionId?: string | null } | undefined
+): LoopStopCheck {
   return async (command, worktreeId) => {
+    const precheck = { command, timeoutSeconds: LOOP_STOP_CHECK_TIMEOUT_SECONDS }
+    const scope = parseWorkspaceKey(worktreeId)
+    if (scope?.type === 'folder') {
+      // Why: a Board room's loop works in the room's folder, not in a git worktree.
+      const room = getFolderWorkspace?.(scope.folderWorkspaceId)
+      if (!room) {
+        return { exitCode: null, error: 'Loop workspace is no longer available.' }
+      }
+      const result = await runAutomationPrecheck({
+        precheck,
+        target: room.connectionId
+          ? { type: 'ssh', cwd: room.folderPath, connectionId: room.connectionId }
+          : { type: 'local', cwd: room.folderPath }
+      })
+      return { exitCode: result.exitCode, error: result.error }
+    }
     const parsed = splitWorktreeIdForFilesystem(worktreeId)
     if (!parsed?.worktreePath) {
       return { exitCode: null, error: 'Loop workspace path is unknown.' }
@@ -33,7 +55,6 @@ export function createLoopStopCheck(getRepo: (repoId: string) => Repo | undefine
     if (!repo) {
       return { exitCode: null, error: 'Loop workspace is no longer available.' }
     }
-    const precheck = { command, timeoutSeconds: LOOP_STOP_CHECK_TIMEOUT_SECONDS }
     const result = await runAutomationPrecheck({
       precheck,
       target: repo.connectionId
@@ -54,7 +75,8 @@ export function notifyLoopFinishedByDefault(loopName: string, body: string): voi
 export type StopCheckStore = Pick<
   Store,
   'listAutomations' | 'updateAutomation' | 'getRepo' | 'getUI'
->
+> &
+  Partial<Pick<Store, 'getFolderWorkspace'>>
 
 export type LoopStopChecksOptions = {
   stopCheck?: LoopStopCheck
@@ -76,7 +98,12 @@ export class LoopStopChecks {
     private readonly store: StopCheckStore,
     opts: LoopStopChecksOptions
   ) {
-    this.run = opts.stopCheck ?? createLoopStopCheck((id) => store.getRepo(id))
+    this.run =
+      opts.stopCheck ??
+      createLoopStopCheck(
+        (id) => store.getRepo(id),
+        (id) => store.getFolderWorkspace?.(id)
+      )
     this.notify = opts.notifyFinished ?? notifyLoopFinishedByDefault
   }
 

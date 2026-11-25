@@ -1856,6 +1856,13 @@ export const createRepoSlice: StateCreator<AppState, [], [], RepoSlice> = (set, 
           folderWorkspacePathStatuses: {}
         }
       })
+      // Why reload too: main moves Board rooms of kept projects into a surviving group
+      // (rehomeProjectRooms), which only main knows.
+      await Promise.all([
+        get().fetchProjectGroups(),
+        get().fetchRepos(),
+        get().fetchFolderWorkspaces()
+      ])
       return true
     } catch (err) {
       console.error('Failed to delete project group:', err)

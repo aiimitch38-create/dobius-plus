@@ -91,7 +91,12 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
         // round-tripping back into a setContent that jumps the cursor to the
         // end (and, under round-trip drift, can drop keystrokes typed in the
         // debounce window). See editor-self-write-registry.
-        recordSelfWrite(liveFile.filePath, contentToSave, liveFile.runtimeEnvironmentId)
+        recordSelfWrite(
+          liveFile.filePath,
+          contentToSave,
+          liveFile.runtimeEnvironmentId,
+          liveFile.worktreeId
+        )
         try {
           await writeRuntimeFile(
             {
@@ -399,8 +404,14 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
   })
   syncAutoSave()
 
-  window.addEventListener(DOBIUS_EDITOR_SAVE_DIRTY_FILES_EVENT, handleSaveDirtyFiles as EventListener)
-  window.addEventListener(DOBIUS_EDITOR_PREPARE_HOT_EXIT_EVENT, handlePrepareHotExit as EventListener)
+  window.addEventListener(
+    DOBIUS_EDITOR_SAVE_DIRTY_FILES_EVENT,
+    handleSaveDirtyFiles as EventListener
+  )
+  window.addEventListener(
+    DOBIUS_EDITOR_PREPARE_HOT_EXIT_EVENT,
+    handlePrepareHotExit as EventListener
+  )
   window.addEventListener(DOBIUS_EDITOR_SAVE_AND_CLOSE_EVENT, handleSaveAndClose as EventListener)
   window.addEventListener(DOBIUS_EDITOR_SAVE_FILE_EVENT, handleSaveFile as EventListener)
   window.addEventListener(DOBIUS_EDITOR_QUIESCE_FILE_SAVES_EVENT, handleQuiesce as EventListener)
@@ -424,7 +435,10 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       handleSaveAndClose as EventListener
     )
     window.removeEventListener(DOBIUS_EDITOR_SAVE_FILE_EVENT, handleSaveFile as EventListener)
-    window.removeEventListener(DOBIUS_EDITOR_QUIESCE_FILE_SAVES_EVENT, handleQuiesce as EventListener)
+    window.removeEventListener(
+      DOBIUS_EDITOR_QUIESCE_FILE_SAVES_EVENT,
+      handleQuiesce as EventListener
+    )
     window.removeEventListener(
       DOBIUS_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,
       handleExternalFileChange as EventListener

@@ -494,7 +494,6 @@ export function createExternalWatchEventHandler(
   }
 
   const handleTarget = (payload: FsChangedPayload, target: WatchedTarget): void => {
-
     // Why: collect create/update paths first so we can cancel any pending
     // same-path delete before scheduling a new one. This is what absorbs
     // the macOS atomic-write delete→create split across two payloads.
@@ -691,7 +690,11 @@ export function createExternalWatchEventHandler(
       }
       const absolutePath = joinPath(notification.worktreePath, notification.relativePath)
       const recentSelfWrite = getRecentSelfWrite(absolutePath, target.runtimeEnvironmentId)
-      if (recentSelfWrite) {
+      if (
+        recentSelfWrite &&
+        (recentSelfWrite.worktreeId === undefined ||
+          recentSelfWrite.worktreeId === target.worktreeId)
+      ) {
         scheduleSelfWriteAwareExternalReload(target, notification, matching[0], recentSelfWrite)
         continue
       }

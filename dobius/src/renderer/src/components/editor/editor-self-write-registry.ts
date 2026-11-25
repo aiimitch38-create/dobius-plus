@@ -16,6 +16,9 @@ const SELF_WRITE_MAX_STAMPS = 256
 
 export type RecentSelfWrite = {
   content: string | null
+  /** Workspace whose editor saved. Why: a Board room and the main checkout share files, and
+   *  only the saver's buffer already holds the new text; the other must still reload. */
+  worktreeId?: string
 }
 
 type SelfWriteStamp = RecentSelfWrite & {
@@ -49,7 +52,8 @@ function enforceSelfWriteStampLimit(): void {
 export function recordSelfWrite(
   absolutePath: string,
   content?: string,
-  runtimeEnvironmentId?: string | null
+  runtimeEnvironmentId?: string | null,
+  worktreeId?: string
 ): void {
   const now = Date.now()
   pruneExpiredSelfWrites(now)
@@ -59,6 +63,7 @@ export function recordSelfWrite(
   stamps.delete(key)
   stamps.set(key, {
     content: content ?? null,
+    ...(worktreeId ? { worktreeId } : {}),
     expiresAt: now + SELF_WRITE_TTL_MS
   })
   enforceSelfWriteStampLimit()
@@ -81,7 +86,7 @@ export function getRecentSelfWrite(
     stamps.delete(key)
     return null
   }
-  return { content: stamp.content }
+  return { content: stamp.content, ...(stamp.worktreeId ? { worktreeId: stamp.worktreeId } : {}) }
 }
 
 export function hasRecentSelfWrite(
