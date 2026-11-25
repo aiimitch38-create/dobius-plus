@@ -25,7 +25,8 @@ const BY_NAME: Record<string, AdamProgressStep> = {
   todo_list: 'tasks',
   skill_view: 'skills',
   skills_list: 'skills',
-  execute_code: 'code'
+  execute_code: 'code',
+  vision_analyze: 'looking'
 }
 
 const DOBIUS_COMMAND = /^\s*(?:\S*\/)?dobius(?:\s|$)/
@@ -75,9 +76,14 @@ export function progressStepOf(event: HermesDesktopEvent): AdamProgressStep | nu
  */
 export function contextPercentOf(payload: Record<string, unknown> | undefined): number | null {
   const info = payload?.info
-  for (const usage of [payload?.usage, info && typeof info === 'object' ? (info as { usage?: unknown }).usage : null]) {
+  for (const usage of [
+    payload?.usage,
+    info && typeof info === 'object' ? (info as { usage?: unknown }).usage : null
+  ]) {
     const percent =
-      usage && typeof usage === 'object' ? (usage as { context_percent?: unknown }).context_percent : null
+      usage && typeof usage === 'object'
+        ? (usage as { context_percent?: unknown }).context_percent
+        : null
     if (typeof percent === 'number' && Number.isFinite(percent) && percent >= 0) {
       return percent
     }
@@ -93,12 +99,13 @@ type ThrottleDeps = {
 }
 
 /**
- * One note per ADAM_PROGRESS_MIN_GAP_MS, never the same step twice in a row.
+ * One note per ADAM_PROGRESS_MIN_GAP_MS, each step at most once per turn
+ * (Carson, 2026-11-25: alternating steps repeated the same line every ~10 s).
  * A step that comes too soon waits, and a newer one replaces it, so the last
  * note is always what ADAM is doing now.
  */
 export class AdamProgressThrottle {
-  private lastStep: AdamProgressStep | null = null
+  private readonly said = new Set<AdamProgressStep>()
   private lastAt = Number.NEGATIVE_INFINITY
   private waiting: AdamProgressStep | null = null
   private timer: unknown = null
@@ -130,7 +137,7 @@ export class AdamProgressThrottle {
     }
     this.timer = null
     this.waiting = null
-    this.lastStep = null
+    this.said.clear()
     this.lastAt = Number.NEGATIVE_INFINITY
   }
 
@@ -144,10 +151,10 @@ export class AdamProgressThrottle {
   }
 
   private emit(step: AdamProgressStep, now: number): void {
-    if (step === this.lastStep) {
+    if (this.said.has(step)) {
       return
     }
-    this.lastStep = step
+    this.said.add(step)
     this.lastAt = now
     this.deps.send(step)
   }

@@ -145,7 +145,7 @@ describe('a live call with ADAM progress notices', () => {
       {
         type: 'session.thinking.append',
         content:
-          'Progress note from Dobius+, not a result: ADAM is running a dobius terminal command. That is you, still working; say it as "I".',
+          'Progress note from Dobius+, not a result: ADAM is running a Dobius plus command. That is you, still working; say it as "I".',
         delegation_id: 'd1'
       }
     ])
