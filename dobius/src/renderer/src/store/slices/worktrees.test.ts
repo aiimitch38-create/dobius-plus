@@ -4723,7 +4723,13 @@ describe('worktree remote runtime mutations', () => {
     })
     store.setState({
       repos: [
-        { id: 'repo1', path: '/repos/dobius', displayName: 'dobius', badgeColor: '#000', addedAt: 0 }
+        {
+          id: 'repo1',
+          path: '/repos/dobius',
+          displayName: 'dobius',
+          badgeColor: '#000',
+          addedAt: 0
+        }
       ],
       worktreesByRepo: { repo1: [wt] },
       fetchPRForBranch
@@ -4771,7 +4777,13 @@ describe('worktree remote runtime mutations', () => {
     })
     store.setState({
       repos: [
-        { id: 'repo1', path: '/repos/dobius', displayName: 'dobius', badgeColor: '#000', addedAt: 0 }
+        {
+          id: 'repo1',
+          path: '/repos/dobius',
+          displayName: 'dobius',
+          badgeColor: '#000',
+          addedAt: 0
+        }
       ],
       worktreesByRepo: { repo1: [wt] },
       fetchPRForBranch
@@ -4823,7 +4835,13 @@ describe('worktree remote runtime mutations', () => {
     })
     store.setState({
       repos: [
-        { id: 'repo1', path: '/repos/dobius', displayName: 'dobius', badgeColor: '#000', addedAt: 0 }
+        {
+          id: 'repo1',
+          path: '/repos/dobius',
+          displayName: 'dobius',
+          badgeColor: '#000',
+          addedAt: 0
+        }
       ],
       worktreesByRepo: { repo1: [wt] },
       fetchPRForBranch
@@ -4873,7 +4891,13 @@ describe('worktree remote runtime mutations', () => {
     })
     store.setState({
       repos: [
-        { id: 'repo1', path: '/repos/dobius', displayName: 'dobius', badgeColor: '#000', addedAt: 0 }
+        {
+          id: 'repo1',
+          path: '/repos/dobius',
+          displayName: 'dobius',
+          badgeColor: '#000',
+          addedAt: 0
+        }
       ],
       worktreesByRepo: { repo1: [wt] },
       fetchPRForBranch
@@ -4926,7 +4950,13 @@ describe('worktree remote runtime mutations', () => {
     })
     store.setState({
       repos: [
-        { id: 'repo1', path: '/repos/dobius', displayName: 'dobius', badgeColor: '#000', addedAt: 0 }
+        {
+          id: 'repo1',
+          path: '/repos/dobius',
+          displayName: 'dobius',
+          badgeColor: '#000',
+          addedAt: 0
+        }
       ],
       worktreesByRepo: { repo1: [wt] },
       fetchPRForBranch
@@ -4961,7 +4991,13 @@ describe('worktree remote runtime mutations', () => {
     mockApi.worktrees.resolvePrBase.mockResolvedValueOnce({ baseBranch: 'main' })
     store.setState({
       repos: [
-        { id: 'repo1', path: '/repos/dobius', displayName: 'dobius', badgeColor: '#000', addedAt: 0 }
+        {
+          id: 'repo1',
+          path: '/repos/dobius',
+          displayName: 'dobius',
+          badgeColor: '#000',
+          addedAt: 0
+        }
       ],
       worktreesByRepo: { repo1: [wt] },
       fetchPRForBranch
@@ -5440,6 +5476,26 @@ describe('fetchAllWorktrees hydration-time purge (design §4.4)', () => {
     expect(store.getState().hasHydratedWorktreePurge).toBe(true)
     expect(store.getState().tabsByWorktree).toEqual({
       'repoB::/b/wt1': [{ id: 'tab-B', worktreeId: 'repoB::/b/wt1' }]
+    })
+  })
+
+  it('never purges a Board room (folder workspace) when the deferred purge runs', async () => {
+    const store = createTestStore()
+    const wtA = makeWorktree({ id: 'repoA::/a/wt1', repoId: 'repoA', path: '/a/wt1' })
+    mockApi.worktrees.list.mockResolvedValue([wtA])
+    store.setState({
+      repos: [repoA],
+      tabsByWorktree: {
+        'folder:room-1': [{ id: 'tab-room', worktreeId: 'folder:room-1' }],
+        'repoA::/a/stale': [{ id: 'tab-stale', worktreeId: 'repoA::/a/stale' }]
+      }
+    } as unknown as Partial<AppState>)
+
+    await store.getState().fetchAllWorktrees()
+
+    expect(store.getState().hasHydratedWorktreePurge).toBe(true)
+    expect(store.getState().tabsByWorktree).toEqual({
+      'folder:room-1': [{ id: 'tab-room', worktreeId: 'folder:room-1' }]
     })
   })
 

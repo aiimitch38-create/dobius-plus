@@ -2455,7 +2455,11 @@ export const createWorktreeSlice: StateCreator<AppState, [], [], WorktreeSlice> 
         validIds.add(w.id)
       }
     }
-    const stale = Object.keys(get().tabsByWorktree).filter((id) => !validIds.has(id))
+    // Why skip folder keys: Board rooms are not git worktrees, so no scan can vouch for them;
+    // purging here wiped a room's cards, terminals and unsaved drafts. Deleting a room cleans up.
+    const stale = Object.keys(get().tabsByWorktree).filter(
+      (id) => !validIds.has(id) && parseWorkspaceKey(id)?.type !== 'folder'
+    )
     if (stale.length > 0) {
       console.warn(
         `[worktree-purge] hydration-time purge removing stale state for ${stale.length} worktree(s):`,
