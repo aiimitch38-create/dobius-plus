@@ -20,6 +20,7 @@ import {
 } from '@/components/editor/editor-self-write-registry'
 import type { FsChangedPayload } from '../../../shared/types'
 import { findWorktreeById } from '@/store/slices/worktree-helpers'
+import { parseWorkspaceKey } from '../../../shared/workspace-scope'
 import type { OpenFile } from '@/store/slices/editor'
 import { readRuntimeFileContent, subscribeRuntimeFileChanges } from '@/runtime/runtime-file-client'
 import { getRuntimeEnvironmentIdForWorktree } from '@/lib/worktree-runtime-owner'
@@ -90,6 +91,7 @@ export type EditorExternalWatchTargetState = Pick<
   AppState,
   | 'openFiles'
   | 'worktreesByRepo'
+  | 'folderWorkspaces'
   | 'repos'
   | 'activeWorktreeId'
   | 'settings'
@@ -102,6 +104,7 @@ export type EditorExternalWatchTargetState = Pick<
 
 let cachedOpenFiles: AppState['openFiles'] | null = null
 let cachedWorktreesByRepo: AppState['worktreesByRepo'] | null = null
+let cachedFolderWorkspaces: AppState['folderWorkspaces'] | null = null
 let cachedRepos: AppState['repos'] | null = null
 let cachedActiveWorktreeId: string | null = null
 let cachedRuntimeEnvironmentId: string | undefined
@@ -123,6 +126,26 @@ function openFileRuntimeOwner(file: Pick<OpenFile, 'runtimeEnvironmentId'>): str
   return file.runtimeEnvironmentId?.trim() || null
 }
 
+/**
+ * Folder and path to watch for an editor owner. Why folder workspaces too: a file open in one
+ * (a Board room) was never watched, so saving a stale buffer overwrote an agent's newer edits.
+ */
+function watchedWorkspace(
+  state: EditorExternalWatchTargetState,
+  id: string
+): { path: string; connectionId: string | null | undefined } | null {
+  const scope = parseWorkspaceKey(id)
+  if (scope?.type === 'folder') {
+    const room = state.folderWorkspaces.find((w) => w.id === scope.folderWorkspaceId)
+    return room ? { path: room.folderPath, connectionId: room.connectionId } : null
+  }
+  const wt = findWorktreeById(state.worktreesByRepo, id)
+  if (!wt) {
+    return null
+  }
+  return { path: wt.path, connectionId: state.repos.find((r) => r.id === wt.repoId)?.connectionId }
+}
+
 export function getEditorExternalWatchTargets(
   state: EditorExternalWatchTargetState
 ): WatchedTargetsSnapshot {
@@ -130,6 +153,7 @@ export function getEditorExternalWatchTargets(
   if (
     cachedOpenFiles === state.openFiles &&
     cachedWorktreesByRepo === state.worktreesByRepo &&
+    cachedFolderWorkspaces === state.folderWorkspaces &&
     cachedRepos === state.repos &&
     cachedActiveWorktreeId === state.activeWorktreeId &&
     cachedRuntimeEnvironmentId === runtimeEnvironmentId &&
@@ -194,11 +218,10 @@ export function getEditorExternalWatchTargets(
   const parts: string[] = []
   const sortedWorktreeIds = Array.from(targetOwnersByWorktreeId.keys()).sort()
   for (const id of sortedWorktreeIds) {
-    const wt = findWorktreeById(state.worktreesByRepo, id)
+    const wt = watchedWorkspace(state, id)
     if (!wt) {
       continue
     }
-    const repo = state.repos.find((r) => r.id === wt.repoId)
     const owners = Array.from(targetOwnersByWorktreeId.get(id) ?? []).sort((a, b) =>
       (a ?? '').localeCompare(b ?? '')
     )
@@ -206,7 +229,7 @@ export function getEditorExternalWatchTargets(
       const target = {
         worktreeId: id,
         worktreePath: wt.path,
-        connectionId: repo?.connectionId ?? undefined,
+        connectionId: wt.connectionId ?? undefined,
         runtimeEnvironmentId: owner
       }
       nextTargets.push(target)
@@ -217,6 +240,7 @@ export function getEditorExternalWatchTargets(
   const targetsKey = parts.join('|')
   cachedOpenFiles = state.openFiles
   cachedWorktreesByRepo = state.worktreesByRepo
+  cachedFolderWorkspaces = state.folderWorkspaces
   cachedRepos = state.repos
   cachedActiveWorktreeId = state.activeWorktreeId
   cachedRuntimeEnvironmentId = runtimeEnvironmentId

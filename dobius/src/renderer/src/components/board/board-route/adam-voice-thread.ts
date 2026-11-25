@@ -2,6 +2,8 @@ import { useEffect } from 'react'
 import { useAppStore } from '@/store'
 import type { AdamLookingAt } from '../../../../../shared/speech-types'
 import { reportUnsaved } from './board-thread-store'
+import { boardRepoIdForWorkspace } from './board-room-project'
+import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
 
 // Voice and typed messages are one conversation with ADAM. Main writes every spoken
 // turn into his thread itself; this file only tells main which project is on screen.
@@ -13,10 +15,14 @@ export function currentlyLookingAt(): AdamLookingAt | null {
   if (!worktree) {
     return null
   }
+  const repoId = boardRepoIdForWorkspace(s, s.activeWorktreeId)
+  // Why folder null for a room: it shares the main checkout's path, so `path:<folder>` would
+  // send ADAM's relays to the main Board (same policy as the typed thread).
+  const isRoom = parseWorkspaceKey(s.activeWorktreeId ?? '')?.type === 'folder'
   return {
-    project: s.repos?.find((r) => r.id === worktree.repoId)?.displayName ?? '',
+    project: s.repos?.find((r) => r.id === repoId)?.displayName ?? '',
     workspace: worktree.displayName.trim() || worktree.branch.replace(/^refs\/heads\//, ''),
-    folder: worktree.path ?? null
+    folder: isRoom ? null : (worktree.path ?? null)
   }
 }
 

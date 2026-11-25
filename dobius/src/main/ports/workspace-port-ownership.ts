@@ -1,3 +1,5 @@
+import { parseWorkspaceKey } from '../../shared/workspace-scope'
+import { areRuntimePathsEqual } from '../../shared/worktree-ownership'
 import path from 'node:path'
 import type { Store } from '../persistence'
 import { splitWorktreeId, splitWorktreeIdForFilesystem } from '../../shared/worktree-id'
@@ -132,4 +134,23 @@ export async function scanWorkspacePortProbes(
   worktrees: readonly WorkspacePortProbe[]
 ): Promise<WorkspacePortScanResult> {
   return scanWorkspacePorts([...worktrees])
+}
+
+/**
+ * The worktree an advertised URL belongs to. Why rooms map to a checkout: a Board room
+ * (`folder:<id>`) runs in the project's main folder, and ports are credited to that checkout.
+ */
+export function advertisedUrlOwnerId(
+  store: { getFolderWorkspace(id: string): { folderPath: string } | undefined },
+  worktrees: readonly { id: string; path: string }[],
+  worktreeId: string
+): string | null {
+  const scope = parseWorkspaceKey(worktreeId)
+  if (scope?.type === 'folder') {
+    const room = store.getFolderWorkspace(scope.folderWorkspaceId)
+    return room
+      ? (worktrees.find((w) => areRuntimePathsEqual(w.path, room.folderPath))?.id ?? null)
+      : null
+  }
+  return worktrees.some((w) => w.id === worktreeId) ? worktreeId : null
 }

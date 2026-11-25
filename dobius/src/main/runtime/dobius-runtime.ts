@@ -253,7 +253,9 @@ import type {
   WorkspacePortScanResult
 } from '../../shared/workspace-ports'
 import {
+  advertisedUrlOwnerId,
   filterWorkspacePortProbes,
+  getStoreWorkspacePortProbes,
   killWorkspacePort,
   scanWorkspacePortProbes
 } from '../ports/workspace-port-ownership'
@@ -12578,6 +12580,21 @@ export class DobiusRuntimeService {
     })
   }
 
+  // Why: a Board room's PTYs run in the main checkout's folder; credit their dev-server URLs
+  // to that checkout so scans and previews find them.
+  private portOwnerWorktreeId(worktreeId: string): string {
+    const store = this.store
+    if (!store || parseWorkspaceKey(worktreeId)?.type !== 'folder') {
+      return worktreeId
+    }
+    const rooms = store.getFolderWorkspaces?.() ?? []
+    const lookup = { getFolderWorkspace: (id: string) => rooms.find((w) => w.id === id) }
+    return (
+      advertisedUrlOwnerId(lookup, getStoreWorkspacePortProbes(store), worktreeId) ??
+      worktreeId
+    )
+  }
+
   async showManagedWorktree(worktreeSelector: string) {
     return await this.resolveWorktreeSelector(worktreeSelector)
   }
@@ -18526,7 +18543,7 @@ export class DobiusRuntimeService {
       this.ptysById.set(ptyId, pty)
       // Why: restored/controller-discovered PTYs learn their worktree here
       // without registerPty(), so URL enrichment must bind at this source.
-      advertisedUrlWatcher.bindPty(ptyId, worktreeId)
+      advertisedUrlWatcher.bindPty(ptyId, this.portOwnerWorktreeId(worktreeId))
       serveSimStateWatcher.bindPty(ptyId, worktreeId)
       return pty
     }
@@ -18559,7 +18576,7 @@ export class DobiusRuntimeService {
     }
     // Why: recordPtyWorktree is the common lifecycle point for every path that
     // resolves a PTY's worktree, including renderer restore and controller list.
-    advertisedUrlWatcher.bindPty(ptyId, worktreeId)
+    advertisedUrlWatcher.bindPty(ptyId, this.portOwnerWorktreeId(worktreeId))
     serveSimStateWatcher.bindPty(ptyId, worktreeId)
     return pty
   }

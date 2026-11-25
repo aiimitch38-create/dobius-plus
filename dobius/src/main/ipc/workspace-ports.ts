@@ -9,6 +9,7 @@ import type {
   WorkspacePortScanResult
 } from '../../shared/workspace-ports'
 import {
+  advertisedUrlOwnerId,
   getStoreWorkspacePortProbes,
   killWorkspacePort,
   scanWorkspacePortProbes
@@ -32,10 +33,11 @@ export function registerWorkspacePortHandlers(
   unsubscribeAdvertisedUrlChanges?.()
   unsubscribeAdvertisedUrlChanges = advertisedUrlEvents.onDidChange((event) => {
     const localWorktrees = getStoreWorkspacePortProbes(store)
-    if (!localWorktrees.some((worktree) => worktree.id === event.worktreeId)) {
+    const ownerId = advertisedUrlOwnerId(store, localWorktrees, event.worktreeId)
+    if (!ownerId) {
       return
     }
-    broadcastWorkspacePortAdvertisedUrlChanged(getWindows, event)
+    broadcastWorkspacePortAdvertisedUrlChanged(getWindows, { ...event, worktreeId: ownerId })
   })
 
   ipcMain.removeHandler('workspacePorts:scan')

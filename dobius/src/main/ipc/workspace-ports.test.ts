@@ -312,3 +312,22 @@ function workspacePort({ pid, port }: { pid: number; port: number }): WorkspaceP
     }
   }
 }
+
+describe('advertisedUrlOwnerId', () => {
+  const worktrees = [
+    { id: 'repo::/code/app', path: '/code/app' },
+    { id: 'repo::/code/wt', path: '/code/wt' }
+  ]
+  const store = {
+    getFolderWorkspace: (id: string) =>
+      id === 'r1' ? ({ id: 'r1', folderPath: '/code/app' } as never) : undefined
+  }
+
+  it('credits a room’s advertised URL to the main checkout on its folder', async () => {
+    const { advertisedUrlOwnerId } = await import('../ports/workspace-port-ownership')
+    expect(advertisedUrlOwnerId(store, worktrees, 'folder:r1')).toBe('repo::/code/app')
+    expect(advertisedUrlOwnerId(store, worktrees, 'repo::/code/wt')).toBe('repo::/code/wt')
+    expect(advertisedUrlOwnerId(store, worktrees, 'folder:gone')).toBeNull()
+    expect(advertisedUrlOwnerId(store, worktrees, 'unknown')).toBeNull()
+  })
+})

@@ -15,6 +15,7 @@ vi.mock('@/components/editor/editor-autosave', () => ({
 }))
 
 describe('getEditorExternalWatchTargets', () => {
+  const NO_ROOMS: EditorExternalWatchTargetState['folderWorkspaces'] = []
   const makeRepo = (
     id: string,
     connectionId: string | null = null,
@@ -63,9 +64,11 @@ describe('getEditorExternalWatchTargets', () => {
     rightSidebarExplorerView?: EditorExternalWatchTargetState['rightSidebarExplorerView']
     gitStatusHugeByWorktree?: EditorExternalWatchTargetState['gitStatusHugeByWorktree']
     sshConnectionStates?: EditorExternalWatchTargetState['sshConnectionStates']
+    folderWorkspaces?: EditorExternalWatchTargetState['folderWorkspaces']
   }): EditorExternalWatchTargetState => ({
     openFiles: args.openFiles ?? [],
     worktreesByRepo: { [args.repo.id]: [args.worktree] },
+    folderWorkspaces: args.folderWorkspaces ?? NO_ROOMS,
     repos: [args.repo],
     activeWorktreeId: args.activeWorktreeId ?? null,
     rightSidebarOpen: args.rightSidebarOpen ?? false,
@@ -79,6 +82,32 @@ describe('getEditorExternalWatchTargets', () => {
         : ({
             activeRuntimeEnvironmentId: args.runtimeEnvironmentId
           } as EditorExternalWatchTargetState['settings'])
+  })
+
+  it('watches a file open in a folder workspace (Board room), so outside edits reload it', () => {
+    const repo = makeRepo('repo-r')
+    const worktree = makeWorktree(repo.id, 'wt-r')
+    const room = {
+      id: 'room-1',
+      folderPath: '/repo-r/worktree',
+      connectionId: null
+    } as EditorExternalWatchTargetState['folderWorkspaces'][number]
+    const snapshot = getEditorExternalWatchTargets(
+      makeState({
+        repo,
+        worktree,
+        folderWorkspaces: [room],
+        openFiles: [makeOpenFile('folder:room-1')]
+      })
+    )
+    expect(snapshot.targets).toEqual([
+      {
+        worktreeId: 'folder:room-1',
+        worktreePath: '/repo-r/worktree',
+        connectionId: undefined,
+        runtimeEnvironmentId: null
+      }
+    ])
   })
 
   it('preserves the snapshot when open-file metadata changes without changing watched roots', () => {
