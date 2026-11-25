@@ -1,4 +1,5 @@
 import {
+  LIVE_BUSY_TEXT,
   LIVE_DELEGATION_SETTLE_MAX_MS,
   LIVE_DELEGATION_SETTLE_MS,
   LIVE_MAX_PENDING_DELEGATIONS,
@@ -22,6 +23,11 @@ export type DelegationHost = {
   send: (data: string) => void
   /** Re-derives the shown state (thinking while work is pending). */
   settle: () => void
+  /** Carson said stop (or hung up): answers still waiting to be said are dropped. */
+  stopped: () => void
+  /** A new request goes to ADAM: an older answer kept from a dropped leg is stale. */
+  requestStarted: () => void
+  settleTimes?: { quietMs: number; maxMs: number }
 }
 
 /**
@@ -59,6 +65,9 @@ export class LiveDelegations {
    */
   cancel(spoken = false): void {
     this.epoch += 1
+    if (spoken) {
+      this.host.stopped()
+    }
     if (spoken || this.pending > 0) {
       this.host.link.cancel()
     }
@@ -67,6 +76,12 @@ export class LiveDelegations {
   async run(delegationId: string | null): Promise<void> {
     const host = this.host
     if (this.pending >= LIVE_MAX_PENDING_DELEGATIONS) {
+      // Why say so and save the words: a silent return left them buffered, to be
+      // glued onto the next request. Words an earlier request still waits for stay.
+      if (this.waitingForWords === 0) {
+        host.transcript.flush()
+      }
+      host.send(commentaryEvent(LIVE_BUSY_TEXT, delegationId))
       return
     }
     const generation = host.generation()
@@ -88,8 +103,9 @@ export class LiveDelegations {
       const startedAt = host.now()
       const waiting = (): boolean =>
         host.transcript.peekInput() === '' ||
-        host.now() - host.lastInputAt() < LIVE_DELEGATION_SETTLE_MS
-      while (waiting() && host.now() - startedAt < LIVE_DELEGATION_SETTLE_MAX_MS) {
+        host.now() - host.lastInputAt() < (host.settleTimes?.quietMs ?? LIVE_DELEGATION_SETTLE_MS)
+      const maxMs = host.settleTimes?.maxMs ?? LIVE_DELEGATION_SETTLE_MAX_MS
+      while (waiting() && host.now() - startedAt < maxMs) {
         await host.timers.sleep(100)
         if (!isCurrent()) {
           return
@@ -105,17 +121,15 @@ export class LiveDelegations {
       // cancel ADAM's work, not reach ADAM as a new message.
       if (isStopIntent(request)) {
         this.epoch += 1
+        host.stopped()
         host.link.cancel()
         return
       }
       if (!isCurrent()) {
         return
       }
-      const result = await host.link.delegate(
-        request,
-        host.transcript.recentLines(),
-        delegationId
-      )
+      host.requestStarted()
+      const result = await host.link.delegate(request, host.transcript.recentLines(), delegationId)
       const say = result.ok ? result.speak : LIVE_UNREACHABLE_TEXT
       if (isCurrent() && say) {
         // ADAM's answer is already in his thread (askAdam wrote it).

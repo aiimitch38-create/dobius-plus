@@ -16,7 +16,9 @@ import type {
   LiveVoiceMicMode,
   VoiceSettings
 } from '../../../../shared/speech-types'
+import { LIVE_VOICE_OPTIONS } from '../../../../shared/live-voice-voices'
 import { Button } from '../ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
 
@@ -202,8 +204,34 @@ export function LiveVoiceSettingsSection({
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <Label htmlFor="live-voice-name">Voice name</Label>
+          <Label htmlFor="live-voice-name">Voice</Label>
+          <Select
+            value={LIVE_VOICE_OPTIONS.some((option) => option.id === live.voice) ? live.voice : ''}
+            onValueChange={(voice) => {
+              setVoiceDraft(voice)
+              if (voice !== live.voice) {
+                onUpdateVoiceSettings({ openAiLiveVoice: voice })
+              }
+            }}
+          >
+            <SelectTrigger
+              size="sm"
+              className="w-full"
+              aria-label="Voice"
+              data-testid="live-voice-picker"
+            >
+              <SelectValue placeholder="Custom voice" />
+            </SelectTrigger>
+            <SelectContent>
+              {LIVE_VOICE_OPTIONS.map((option) => (
+                <SelectItem key={option.id} value={option.id}>
+                  {option.label} <span className="text-muted-foreground">({option.hint})</span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Input
+            aria-label="Voice name"
             id="live-voice-name"
             autoComplete="off"
             spellCheck={false}
@@ -212,7 +240,7 @@ export function LiveVoiceSettingsSection({
             onBlur={commitVoice}
           />
           <p className="text-xs text-muted-foreground">
-            The OpenAI Live voice. It cannot change in the middle of a conversation.
+            Pick a voice, or type any voice name OpenAI lists. A new voice starts on the next call.
           </p>
         </div>
 
@@ -312,8 +340,8 @@ export function LiveVoiceSettingsSection({
           </button>
         </div>
         <p className="text-xs text-muted-foreground">
-          During a live call, ADAM briefly says when long work starts and that it is still going,
-          at most every few minutes.
+          During a live call, ADAM briefly says when long work starts and that it is still going, at
+          most every few minutes.
         </p>
       </div>
 

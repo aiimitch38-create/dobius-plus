@@ -33,7 +33,7 @@ describe('LiveProgressNotes', () => {
     void t.send('d7')
     expect(JSON.parse(t.notes.note(notice('reading', 'd7')) ?? '')).toEqual({
       type: 'session.thinking.append',
-      content: 'Progress note from Dobius+, not a result: ADAM is reading a file. ADAM is still working.',
+      content: 'Progress note from Dobius+, not a result: ADAM is reading a file. That is you, still working; say it as "I".',
       delegation_id: 'd7'
     })
   })
@@ -114,7 +114,9 @@ describe('a live call with ADAM progress notices', () => {
       getMicrophone: async () => ({ getAudioTracks: () => [track], getTracks: () => [track] }),
       playRemote: () => () => undefined,
       setTimeout: (handler, ms) => setTimeout(handler, ms) as unknown as number,
-      clearTimeout: (timer) => clearTimeout(timer)
+      clearTimeout: (timer) => clearTimeout(timer),
+      // Why the old timings: these tests were written against them.
+      settle: { quietMs: 500, maxMs: 2_000 }
     })
     replies = []
     void call.start()
@@ -143,7 +145,7 @@ describe('a live call with ADAM progress notices', () => {
       {
         type: 'session.thinking.append',
         content:
-          'Progress note from Dobius+, not a result: ADAM is running a dobius terminal command. ADAM is still working.',
+          'Progress note from Dobius+, not a result: ADAM is running a dobius terminal command. That is you, still working; say it as "I".',
         delegation_id: 'd1'
       }
     ])

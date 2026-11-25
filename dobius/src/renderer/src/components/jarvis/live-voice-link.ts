@@ -16,15 +16,16 @@ export class LiveSessionLink {
   }
 
   /** `token`: report for a call this link never adopted (a stale connect). */
-  report(type: 'paused' | 'resumed' | 'closed', token = this.token): void {
+  report(type: 'paused' | 'resumed' | 'closed', token = this.token, reconnecting = false): void {
     if (token) {
-      void this.api.liveSessionReport({ type, callToken: token }).catch(() => undefined)
+      const report = { type, callToken: token, ...(reconnecting ? { reconnecting } : {}) }
+      void this.api.liveSessionReport(report).catch(() => undefined)
     }
   }
 
-  /** Reports the call closed and forgets it. */
-  close(): void {
-    this.report('closed')
+  /** Reports the call closed and forgets it. `reconnecting`: a new leg follows. */
+  close(reconnecting = false): void {
+    this.report('closed', this.token, reconnecting)
     this.token = null
   }
 
@@ -47,9 +48,8 @@ export class LiveSessionLink {
       .catch((): LiveDelegateResult => ({ ok: false, error: 'unreachable' }))
   }
 
+  /** Why sent without a token too: between legs main still holds ADAM's turn for this window. */
   cancel(): void {
-    if (this.token) {
-      void this.api.liveCancel({ callToken: this.token }).catch(() => undefined)
-    }
+    void this.api.liveCancel({ callToken: this.token ?? '' }).catch(() => undefined)
   }
 }

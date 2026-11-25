@@ -6,6 +6,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Store } from '../persistence'
 import { localDayKey } from './live-voice-meter'
+import { LIVE_OWN_ANSWER_LEAD } from './live-voice-spoken'
 import type * as LiveVoiceSettingsModule from '../../shared/live-voice-settings'
 
 type Handler = (...args: unknown[]) => unknown
@@ -223,7 +224,7 @@ describe('Adam Hermes voice routing', () => {
       kind: 'answer',
       text: 'Adam Hermes reply'
     })
-    expect(adam.ask).toHaveBeenLastCalledWith('hello Adam')
+    expect(adam.ask).toHaveBeenLastCalledWith('hello Adam', 'low')
     expect(adam.speak).toHaveBeenCalledExactlyOnceWith('Adam Hermes reply')
     expect(
       main.webContents.send.mock.calls
@@ -231,8 +232,10 @@ describe('Adam Hermes voice routing', () => {
         .map(([, data]) => data.state)
     ).toEqual(['thinking', 'speaking', 'idle'])
     await electron.handlers.get('jarvis:askAdamText')?.(top, 'live tool question')
-    expect(adam.ask).toHaveBeenLastCalledWith('live tool question')
+    expect(adam.ask).toHaveBeenLastCalledWith('live tool question', 'low')
     await electron.handlers.get('jarvis:askAdamText')?.(top, 'typed question', 'thread')
+    // Why high: typed Board work gets ADAM's careful effort, calls the fast one.
+    expect(adam.ask).toHaveBeenLastCalledWith(expect.stringContaining('typed question'), 'high')
     // A spoken turn carries the project that was on screen; the thread still shows only the words.
     await electron.handlers
       .get('jarvis:ask')
@@ -427,7 +430,7 @@ describe('OpenAI Live session IPC', () => {
       {
         voice: 'cedar',
         idleTimeoutSec: 45,
-        instructions: expect.stringContaining('You are the voice of ADAM')
+        instructions: expect.stringContaining('There is only one ADAM, and it is you.')
       },
       { signal: expect.any(AbortSignal) }
     )
@@ -632,9 +635,9 @@ describe('OpenAI Live session IPC', () => {
     expect(await delegate(from(contents), { request: 'status?', callToken: token })).toEqual({
       ok: true,
       kind: 'answer',
-      speak: 'Adam Hermes reply'
+      speak: `${LIVE_OWN_ANSWER_LEAD}Adam Hermes reply`
     })
-    expect(adam.ask).toHaveBeenCalledWith(expect.stringContaining('"status?"'))
+    expect(adam.ask).toHaveBeenCalledWith(expect.stringContaining('"status?"'), 'low')
   })
 
   it('stop cancels the live call’s ADAM turn, and hanging up stops the call', async () => {

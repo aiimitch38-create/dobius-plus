@@ -174,7 +174,20 @@ function clearActiveLiveSession(): void {
   }
 }
 
-function setActiveLiveSession(owner: LiveSender, sessionId: string | null, callToken: string): void {
+// ponytail: one watcher until the next leg starts (null = stop watching); a
+// window that never reconnects is dropped by LiveReconnectHold's grace anyway.
+let legWatch: (() => void) | null = null
+function watchLegs(owner: LiveSender | null, ownerGone?: () => void): void {
+  legWatch?.()
+  legWatch = owner && ownerGone ? watchOwnerGone(owner, () => (watchLegs(null), ownerGone())) : null
+}
+
+function setActiveLiveSession(
+  owner: LiveSender,
+  sessionId: string | null,
+  callToken: string
+): void {
+  watchLegs(null)
   // Also the call's start edge for the idle tidy (clearActiveLiveSession notes it).
   clearActiveLiveSession()
   const unwatch = watchOwnerGone(owner, () => {
@@ -333,9 +346,14 @@ export function registerLiveVoiceIpc(store: Store, deps: LiveVoiceIpcDeps): void
     if (ownerId === null) {
       return { ok: false }
     }
+    const kept = (report as { reconnecting?: unknown }).reconnecting === true
+    const owner = kept ? (activeLiveSession?.owner ?? null) : null
     const ok = calls.report(ownerId, report)
     if (ok && (report as { type?: unknown }).type === 'closed') {
       clearActiveLiveSession()
+      // Why a watcher between legs: the window closing or reloading before
+      // its next leg must still stop ADAM's kept turn at once.
+      watchLegs(owner, () => calls.cancelDelegation(ownerId))
     }
     return { ok }
   })
@@ -364,7 +382,10 @@ export function registerLiveVoiceIpc(store: Store, deps: LiveVoiceIpcDeps): void
 
   ipcMain.removeHandler('jarvis:liveCancel')
   ipcMain.handle('jarvis:liveCancel', (event, payload: unknown) => {
-    const ownerId = liveOwnerId(deps, event, payload)
+    // Why the sender alone between legs: a hang-up while reconnecting has no
+    // call token yet, and ADAM's kept turn must still stop at once.
+    const between = activeLiveSession === null ? deps.trustedSender(event) : null
+    const ownerId = liveOwnerId(deps, event, payload) ?? between?.id ?? null
     return { ok: ownerId !== null && calls.cancelDelegation(ownerId) }
   })
 

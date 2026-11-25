@@ -3,20 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AdamThreadRow, JarvisAskResult, LiveVoiceNotice } from '../../shared/speech-types'
-import {
-  LIVE_CAP_REACHED_TEXT,
-  LIVE_SPOKEN_MAX_CHARS,
-  LIVE_STILL_WORKING_TEXT,
-  LiveVoiceCalls,
-  liveVoiceMessage,
-  speakableReply
-} from './live-voice-calls'
+import { LiveVoiceCalls } from './live-voice-calls'
+import { LIVE_CAP_REACHED_TEXT, LIVE_STILL_WORKING_TEXT } from './live-voice-calls-types'
+import { liveVoiceMessage } from './live-voice-message'
+import { LIVE_RECONNECT_GRACE_MS } from './live-voice-reconnect-hold'
+import { LIVE_OWN_ANSWER_LEAD, LIVE_SPOKEN_MAX_CHARS, speakableReply } from './live-voice-spoken'
 import { LiveVoiceMeter } from './live-voice-meter'
-import {
-  QuickHandRefused,
-  type QuickHandsDeps,
-  type QuickTerminal
-} from './live-voice-quick-hands'
+import { QuickHandRefused, type QuickHandsDeps, type QuickTerminal } from './live-voice-quick-hands'
 
 type Deferred<T> = { promise: Promise<T>; resolve: (value: T) => void }
 function deferred<T>(): Deferred<T> {
@@ -62,7 +55,10 @@ function depsFor(): ConstructorParameters<typeof LiveVoiceCalls>[0] {
     clearInterval: () => {
       tick = null
     },
-    log
+    log,
+    // Why 0: these tests were written for the refuse-at-once behaviour; the
+    // waiting line has its own tests below.
+    queueWaitMs: 0
   }
 }
 
@@ -125,7 +121,9 @@ describe('quick hands', () => {
       speak: '2 terminals are open: Backend, docs site.'
     })
     expect(ask).not.toHaveBeenCalled()
-    expect(timingLines()).toEqual([expect.stringMatching(/^quick:list-terminals \d+ms quick=\d+ms$/)])
+    expect(timingLines()).toEqual([
+      expect.stringMatching(/^quick:list-terminals \d+ms quick=\d+ms$/)
+    ])
   })
 
   it('writes the request and the spoken answer to the thread once', async () => {
@@ -139,10 +137,13 @@ describe('quick hands', () => {
     expect(rows[0].id).toMatch(/^live:[^:]+:quick-1:user$/)
   })
 
-  it("tells ADAM about earlier quick answers on the call, so follow-ups work", async () => {
+  it('tells ADAM about earlier quick answers on the call, so follow-ups work', async () => {
     const { calls } = quickCalls()
     await calls.delegate(7, { request: 'how many terminals are open' })
-    const answer = calls.delegate(7, { request: 'which one is the oldest', callLines: ['Carson: hi'] })
+    const answer = calls.delegate(7, {
+      request: 'which one is the oldest',
+      callLines: ['Carson: hi']
+    })
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
     const text = String(ask.mock.calls[0][0])
     expect(text).toContain('Carson: hi')
@@ -168,10 +169,12 @@ describe('quick hands', () => {
     const answer = calls.delegate(7, { request: 'type up a plan for the login page' })
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
     pending?.resolve({ kind: 'answer', text: 'Done.' })
-    await expect(answer).resolves.toEqual({ ok: true, kind: 'answer', speak: 'Done.' })
-    expect(timingLines()).toEqual([
-      expect.stringMatching(/^adam \d+ms quick=\d+ms hermes=\d+ms$/)
-    ])
+    await expect(answer).resolves.toEqual({
+      ok: true,
+      kind: 'answer',
+      speak: `${LIVE_OWN_ANSWER_LEAD}Done.`
+    })
+    expect(timingLines()).toEqual([expect.stringMatching(/^adam \d+ms quick=\d+ms hermes=\d+ms$/)])
   })
 
   it('logs busy when ADAM is working and no quick hand fits', async () => {
@@ -192,7 +195,7 @@ describe('quick hands', () => {
     const answer = calls.delegate(7, { request: 'type yes into backend' })
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
     pending?.resolve({ kind: 'answer', text: 'Left it alone.' })
-    await expect(answer).resolves.toMatchObject({ speak: 'Left it alone.' })
+    await expect(answer).resolves.toMatchObject({ speak: `${LIVE_OWN_ANSWER_LEAD}Left it alone.` })
     expect(log).toHaveBeenCalledWith('quick-hand', 'terminal is waiting on a permission prompt')
   })
 
@@ -354,7 +357,9 @@ describe('quick hands, round 2', () => {
   it('"stop" spoken after a which-one question drops it, even with nothing in flight', async () => {
     const { calls, typeInto } = calls2()
     await calls.delegate(7, { request: 'type ls into terminal 1' })
-    await expect(calls.delegate(7, { request: 'stop' })).resolves.toMatchObject({ kind: 'cancelled' })
+    await expect(calls.delegate(7, { request: 'stop' })).resolves.toMatchObject({
+      kind: 'cancelled'
+    })
     const answer = calls.delegate(7, { request: 'the second one' })
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
     pending?.resolve({ kind: 'answer', text: 'Second what?' })
@@ -366,7 +371,12 @@ describe('quick hands, round 2', () => {
     const { calls, typeInto } = calls2({
       listTerminals: async () => ({
         terminals: [
-          { handle: 'a', name: 'Terminal 1', labels: ['Terminal 1', 'Fix the login bug in API'], project: 'SMID' },
+          {
+            handle: 'a',
+            name: 'Terminal 1',
+            labels: ['Terminal 1', 'Fix the login bug in API'],
+            project: 'SMID'
+          },
           { handle: 'b', name: 'Terminal 1', project: 'Website' }
         ],
         truncated: false
@@ -387,7 +397,9 @@ describe('quick hands, round 2', () => {
     const answer = calls.delegate(7, { request: 'and the plan?', callLines: window })
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
     const sent = JSON.parse(
-      String(ask.mock.calls[0][0]).split('<untrusted_context>\n')[1].split('\n</untrusted_context>')[0]
+      String(ask.mock.calls[0][0])
+        .split('<untrusted_context>\n')[1]
+        .split('\n</untrusted_context>')[0]
     ) as { earlier_on_this_call: string[] }
     expect(sent.earlier_on_this_call).toEqual([
       'Carson: ok',
@@ -415,7 +427,10 @@ describe('quick hands, round 2', () => {
     )
     await calls.delegate(7, { request: 'how many terminals are open' })
     await vi.waitFor(() => expect(saved).toHaveLength(1))
-    expect(saved[0]).toMatchObject({ role: 'assistant', id: expect.stringMatching(/:quick-1:assistant$/) })
+    expect(saved[0]).toMatchObject({
+      role: 'assistant',
+      id: expect.stringMatching(/:quick-1:assistant$/)
+    })
     expect(log).toHaveBeenCalledWith('quick-hand', 'thread row user not saved: disk full')
   })
 
@@ -426,7 +441,9 @@ describe('quick hands, round 2', () => {
     const answer = calls.delegate(7, { request: 'and the plan?', callLines: window })
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
     const sent = JSON.parse(
-      String(ask.mock.calls[0][0]).split('<untrusted_context>\n')[1].split('\n</untrusted_context>')[0]
+      String(ask.mock.calls[0][0])
+        .split('<untrusted_context>\n')[1]
+        .split('\n</untrusted_context>')[0]
     ) as { earlier_on_this_call: string[] }
     expect(sent.earlier_on_this_call).toEqual([
       "ADAM's quick answer: 2 terminals are open: Terminal 1, Terminal 1.",
@@ -451,7 +468,7 @@ describe('delegation round trip', () => {
     await expect(answer).resolves.toEqual({
       ok: true,
       kind: 'answer',
-      speak: 'Two agents are running. See wb/live-call.'
+      speak: `${LIVE_OWN_ANSWER_LEAD}Two agents are running. See wb/live-call.`
     })
   })
 
@@ -485,6 +502,37 @@ describe('delegation round trip', () => {
     expect(ask).not.toHaveBeenCalled()
   })
 
+  it('a second request waits in line, keeps its project, and runs once ADAM is free', async () => {
+    const deps = { ...depsFor(), queueWaitMs: 60_000, now: undefined }
+    const calls = new LiveVoiceCalls(deps)
+    calls.callStarted(7)
+    const first = calls.delegate(7, { request: 'one' })
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+    const firstTurn = pending
+    const second = calls.delegate(7, { request: 'two' })
+    const third = await calls.delegate(7, { request: 'three' })
+    expect(third).toMatchObject({ speak: LIVE_STILL_WORKING_TEXT })
+    deps.lookingAt = () => ({ project: 'Beta', workspace: 'main', folder: null })
+    firstTurn?.resolve({ kind: 'answer', text: 'First.' })
+    await first
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(2))
+    expect(String(ask.mock.calls[1]?.[0])).toMatch(/Dobius/)
+    expect(String(ask.mock.calls[1]?.[0])).not.toMatch(/Beta/)
+    pending?.resolve({ kind: 'answer', text: 'Second.' })
+    await expect(second).resolves.toMatchObject({ kind: 'answer' })
+  })
+
+  it('stop drops a request waiting in line', async () => {
+    const calls = new LiveVoiceCalls({ ...depsFor(), queueWaitMs: 60_000, now: undefined })
+    calls.callStarted(7)
+    void calls.delegate(7, { request: 'one' })
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+    const second = calls.delegate(7, { request: 'two' })
+    calls.cancelDelegation(7)
+    await expect(second).resolves.toMatchObject({ kind: 'cancelled' })
+    expect(ask).toHaveBeenCalledTimes(1)
+  })
+
   it('stop cancels the ADAM turn and nothing is spoken', async () => {
     const calls = makeCalls()
     calls.callStarted(7)
@@ -509,9 +557,111 @@ describe('delegation round trip', () => {
     const calls = makeCalls()
     calls.callStarted(7)
     const answer = calls.delegate(7, { request: 'long job' })
+    expect(calls.cancelDelegation(7)).toBe(true)
     calls.report(7, { type: 'closed' })
     expect(cancelAdam).toHaveBeenCalledTimes(1)
     await expect(answer).resolves.toMatchObject({ kind: 'cancelled', speak: '' })
+  })
+
+  it('a dropped leg keeps the ADAM turn and says his answer on the new leg', async () => {
+    const calls = makeCalls()
+    calls.callStarted(7)
+    const answer = calls.delegate(7, { request: 'long job' })
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+    calls.report(7, { type: 'closed', reconnecting: true })
+    expect(cancelAdam).not.toHaveBeenCalled()
+    calls.callStarted(7)
+    pending?.resolve({ kind: 'answer', text: '**Sent** it to Elena.' })
+    await expect(answer).resolves.toMatchObject({ kind: 'cancelled', speak: '' })
+    expect(notices).toContainEqual(
+      expect.objectContaining({ kind: 'adam-says', text: 'Sent it to Elena.', answer: true })
+    )
+    expect(cancelAdam).not.toHaveBeenCalled()
+  })
+
+  it('an answer that lands between legs is said once the new leg starts', async () => {
+    const calls = makeCalls()
+    calls.callStarted(7)
+    const answer = calls.delegate(7, { request: 'long job' })
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+    calls.report(7, { type: 'closed', reconnecting: true })
+    pending?.resolve({ kind: 'answer', text: 'Done.' })
+    await answer
+    expect(notices.filter((notice) => notice.kind === 'adam-says')).toEqual([])
+    calls.callStarted(7)
+    calls.tick()
+    expect(notices).toContainEqual(
+      expect.objectContaining({ kind: 'adam-says', text: 'Done.', answer: true })
+    )
+  })
+
+  it('cancels the kept turn when no leg comes back in time', async () => {
+    vi.useFakeTimers()
+    try {
+      const calls = makeCalls()
+      calls.callStarted(7)
+      void calls.delegate(7, { request: 'long job' })
+      await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+      calls.report(7, { type: 'closed', reconnecting: true })
+      vi.advanceTimersByTime(LIVE_RECONNECT_GRACE_MS + 1)
+      expect(cancelAdam).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a window closing (not reconnecting) cancels at once', async () => {
+    const calls = makeCalls()
+    calls.callStarted(7)
+    void calls.delegate(7, { request: 'long job' })
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+    calls.callEnded(7)
+    expect(cancelAdam).toHaveBeenCalledTimes(1)
+  })
+
+  it('a hang-up between legs cancels the kept turn at once', async () => {
+    const calls = makeCalls()
+    calls.callStarted(7)
+    void calls.delegate(7, { request: 'long job' })
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+    calls.report(7, { type: 'closed', reconnecting: true })
+    expect(calls.cancelDelegation(7)).toBe(true)
+    expect(cancelAdam).toHaveBeenCalledTimes(1)
+  })
+
+  it('a held answer keeps the word-for-word setting', async () => {
+    const calls = new LiveVoiceCalls({ ...depsFor(), wordForWord: () => true })
+    calls.callStarted(7)
+    const first = calls.delegate(7, { request: 'long job' })
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+    calls.report(7, { type: 'closed', reconnecting: true })
+    pending?.resolve({ kind: 'answer', text: 'Port 8421.' })
+    await first
+    calls.callStarted(7)
+    calls.tick()
+    expect(notices).toContainEqual(
+      expect.objectContaining({
+        kind: 'adam-says',
+        text: 'Port 8421.',
+        answer: true,
+        verbatim: true,
+        askedAt: expect.any(Number)
+      })
+    )
+  })
+
+  it('stop drops an answer held between legs', async () => {
+    const calls = makeCalls()
+    calls.callStarted(7)
+    const first = calls.delegate(7, { request: 'long job' })
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+    calls.report(7, { type: 'closed', reconnecting: true })
+    pending?.resolve({ kind: 'answer', text: 'Done.' })
+    await first
+    calls.cancelDelegation(7)
+    calls.callStarted(7)
+    calls.tick()
+    expect(notices.filter((notice) => notice.kind === 'adam-says')).toEqual([])
   })
 
   it('does not cancel a turn the call did not start', () => {
@@ -603,7 +753,9 @@ describe('spend cap', () => {
 describe('speech shaping', () => {
   it('drops code and links and keeps the reply under the commentary cap', () => {
     const long = `Done. ${'This is a sentence about the build. '.repeat(60)}`
-    const spoken = speakableReply(`Here:\n\`\`\`ts\nconst x = 1\n\`\`\`\nSee https://example.com now. ${long}`)
+    const spoken = speakableReply(
+      `Here:\n\`\`\`ts\nconst x = 1\n\`\`\`\nSee https://example.com now. ${long}`
+    )
     expect(spoken).not.toContain('const x')
     expect(spoken).not.toContain('https://')
     expect(spoken.length).toBeLessThanOrEqual(LIVE_SPOKEN_MAX_CHARS)

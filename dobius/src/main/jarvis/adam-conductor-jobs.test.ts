@@ -44,4 +44,9 @@ describe('conductorJobs', () => {
     const jobs = await conductorJobs(many, async () => null)
     expect(jobs).toHaveLength(CONDUCTOR_JOBS_MAX)
   })
+
+  it('lists every job when asked for all (the roll call counts them)', async () => {
+    const many = Array.from({ length: 20 }, (_, i) => entry(`h${i}`, { sentAt: i }))
+    expect(await conductorJobs(many, async () => null, Infinity)).toHaveLength(20)
+  })
 })

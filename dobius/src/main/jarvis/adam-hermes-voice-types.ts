@@ -27,3 +27,39 @@ export type AdamHermesTurn = {
   timer?: ReturnType<typeof setTimeout>
   compacting: boolean
 }
+
+/**
+ * How hard ADAM thinks on one turn (Hermes /reasoning words). Why two: a live
+ * call needs a fast answer; typed Board work and scheduled jobs a careful one.
+ */
+export type AdamEffort = 'low' | 'high'
+
+export function adamEffortFor(source: string): AdamEffort {
+  return source === 'voice' ? 'low' : 'high'
+}
+
+export const ADAM_TURN_TIMEOUT_TEXT =
+  'ADAM went too long without answering, so Dobius+ stopped the request. Send your message again.'
+export const ADAM_UNREACHABLE_TEXT =
+  'Could not connect to Adam’s Hermes profile. Check that Hermes and the adam profile are installed and signed in.'
+export const ADAM_COMPACTION_TIMEOUT_TEXT =
+  'ADAM was tidying his memory for much longer than usual, so Dobius+ stopped the request. Send your message again.'
+
+/**
+ * ADAM's /reasoning word for one Hermes session, before every turn.
+ * Why every turn, no cache: voice and the Board share one session
+ * (adamEffortFor), and Hermes can re-derive effort (a resume, a model switch).
+ * Why approval.pending first: it is a read-only RPC that waits for the agent
+ * build, so the set lands on the built agent, not on a resume it would lose to.
+ * Session-scoped: Hermes refuses an unknown session instead of going global.
+ */
+export class Effort {
+  async apply(rpc: HermesRpc, sessionId: string, effort?: AdamEffort): Promise<void> {
+    if (!effort) {
+      return
+    }
+    await rpc.request('approval.pending', { session_id: sessionId }, 30_000).catch(() => undefined)
+    const params = { session_id: sessionId, key: 'reasoning', value: effort }
+    await rpc.request('config.set', params, 2_000).catch(() => undefined)
+  }
+}

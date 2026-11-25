@@ -14,6 +14,7 @@ import {
   LIVE_SPEAKING_POLL_MS,
   LIVE_SPEAKING_QUIET_MS,
   LIVE_SPEAKING_SILENCE_MS,
+  LIVE_SIDE_TALK_GAP_MS,
   type LivePeerCall,
   type LiveVoiceCallDeps,
   type LiveVoiceSnapshot,
@@ -42,7 +43,11 @@ export class LiveVoiceCall {
   // microphone or main. Each start owns one generation; a start that resumes
   // after a newer one began closes whatever it opened.
   private generation = 0
-  private snapshot: LiveVoiceSnapshot = { state: 'idle', muted: false, errorText: null }
+  private snapshot: LiveVoiceSnapshot = {
+    state: 'idle',
+    muted: false,
+    errorText: null
+  }
   private readonly transcript: LiveTranscript
   private readonly timers: NamedTimers
   private readonly delegations: LiveDelegations
@@ -70,7 +75,10 @@ export class LiveVoiceCall {
       lastInputAt: () => this.lastInputAt,
       generation: () => this.generation,
       send: (data) => this.send(data),
-      settle: () => this.settleState()
+      settle: () => this.settleState(),
+      stopped: () => this.dropHeldAnswers(),
+      requestStarted: () => this.dropHeldAnswers(),
+      settleTimes: deps.settle
     })
     this.reconnect = new LiveReconnectPolicy({
       timers: this.timers,
@@ -147,7 +155,10 @@ export class LiveVoiceCall {
       }
       call.connected = true
       this.link.adopt(result.callToken ?? null)
-      await call.peer.setRemoteDescription({ type: 'answer', sdp: result.answerSdp })
+      await call.peer.setRemoteDescription({
+        type: 'answer',
+        sdp: result.answerSdp
+      })
       if (isCurrent()) {
         this.timers.arm('connect', LIVE_CONNECT_TIMEOUT_MS, () =>
           this.dropped('the call never started')
@@ -169,9 +180,15 @@ export class LiveVoiceCall {
     this.generation += 1
     this.starting = false
     this.reconnect.reset()
-    this.delegations.cancel()
+    // Why forced: after a reconnect this window counts nothing pending, but
+    // main may still hold ADAM's turn from the dropped leg.
+    this.delegations.cancel(true)
     this.teardown()
-    this.update({ state: errorText ? 'error' : 'idle', errorText, muted: false })
+    this.update({
+      state: errorText ? 'error' : 'idle',
+      errorText,
+      muted: false
+    })
   }
 
   setMuted(muted: boolean): void {
@@ -222,6 +239,15 @@ export class LiveVoiceCall {
         this.settleState()
         return
       case 'input':
+        // Why mark, not split: after a long silence the earlier words may be side
+        // talk, or the first half of a sentence; ADAM gets both and the marker.
+        if (
+          !this.delegations.awaitingWords &&
+          this.now() - this.lastInputAt > LIVE_SIDE_TALK_GAP_MS &&
+          this.transcript.peekInput() !== ''
+        ) {
+          this.transcript.markPause()
+        }
         this.transcript.addInput(event.delta, this.delegations.awaitingWords)
         this.lastInputAt = this.now()
         this.touchIdle()
@@ -299,14 +325,16 @@ export class LiveVoiceCall {
     // Why: a drop can land while start() still awaits; that start is retired
     // and its finally no longer runs, so its flag is cleared here.
     this.starting = false
-    this.delegations.cancel()
-    this.teardown()
+    // Why no cancel: ADAM keeps working through a drop; main says his answer
+    // on the new leg (LIVE_RECONNECT_GRACE_MS). The new generation already
+    // retires this leg's waits.
+    this.teardown(true)
     this.update({ state: 'connecting' })
     this.timers.arm('reconnect', delayMs, () => void this.start())
   }
 
   /** Closes the current leg and tells main. Never changes the shown state. */
-  protected teardown(): void {
+  protected teardown(reconnecting = false): void {
     this.timers.clearAll()
     const call = this.call
     this.call = null
@@ -318,10 +346,13 @@ export class LiveVoiceCall {
     // Why before reporting closed: main only saves lines for its active call.
     if (call.connected) {
       this.transcript.endCall()
-      this.link.close()
+      this.link.close(reconnecting)
     }
     closeLivePeer(call)
   }
+
+  /** Answers kept from a dropped leg; the reporting call holds them. */
+  protected dropHeldAnswers(): void {}
 
   protected settleState(): void {
     if (!this.call || this.snapshot.state === 'error' || this.timers.has('speaking')) {

@@ -24,7 +24,11 @@ export function sameSnapshot(a: LiveVoiceSnapshot, b: LiveVoiceSnapshot): boolea
 }
 
 /** One spoken line ADAM never saw; itemId is stable so a resend is saved once. */
-export type LiveTranscriptLine = { role: 'user' | 'assistant'; text: string; itemId: string }
+export type LiveTranscriptLine = {
+  role: 'user' | 'assistant'
+  text: string
+  itemId: string
+}
 
 // Why each number:
 // - SPEAKING_QUIET: the Live API sends no "reply finished" event (design doc
@@ -42,14 +46,21 @@ export const LIVE_SPEAKING_QUIET_MS = 900
 export const LIVE_SPEAKING_SILENCE_MS = 1_000
 export const LIVE_SPEAKING_POLL_MS = 100
 export const LIVE_OUTPUT_AUDIBLE_LEVEL = 0.03
-export const LIVE_DELEGATION_SETTLE_MS = 500
-export const LIVE_DELEGATION_SETTLE_MAX_MS = 2_000
+// Why 1.2 s and 4 s: Carson pauses mid-sentence; at 0.5 s a request was sent
+// in pieces ("just look over a" / "brand" / "bible").
+export const LIVE_DELEGATION_SETTLE_MS = 1_200
+export const LIVE_DELEGATION_SETTLE_MAX_MS = 4_000
 export const LIVE_INTENT_SETTLE_MS = 700
 export const LIVE_HANG_UP_GRACE_MS = 2_500
 export const LIVE_CAP_HANG_UP_GRACE_MS = 4_000
 export const LIVE_IDLE_HANGUP_MS = 20 * 60_000
 export const LIVE_CONNECT_TIMEOUT_MS = 20_000
-export const LIVE_MAX_PENDING_DELEGATIONS = 2
+// Why 3: one running, one waiting in line (main allows one), and one quick
+// answer ("how many terminals?") that main answers without ADAM.
+export const LIVE_MAX_PENDING_DELEGATIONS = 3
+// ponytail: a fixed gap marks a pause for ADAM; it never splits the words, so a
+// shorter break between side talk and a request still reaches him joined.
+export const LIVE_SIDE_TALK_GAP_MS = 6_000
 // - REPORT_QUIET: a conductor report waits until Carson has been quiet this long,
 //   so ADAM never starts talking into the gap between two of his phrases.
 export const LIVE_REPORT_QUIET_MS = 2_500
@@ -62,7 +73,8 @@ export const LIVE_PROGRESS_AFTER_SPEECH_MS = 30_000
 export const LIVE_PROGRESS_MIN_GAP_MS = 2 * 60_000
 
 export const LIVE_NOT_HEARD_TEXT = 'Sorry, I did not catch that. Could you say it again?'
-export const LIVE_UNREACHABLE_TEXT = 'I could not reach ADAM just now. Try again in a moment.'
+export const LIVE_BUSY_TEXT = "I'm still on the last few things. Ask me again in a moment."
+export const LIVE_UNREACHABLE_TEXT = "I couldn't get that through just now. Try again in a moment."
 export const LIVE_DROPPED_TEXT = 'The live call dropped. Press the orb to call again.'
 
 export type LevelReader = { read: () => number; dispose: () => void }
@@ -121,6 +133,8 @@ export type LiveVoiceCallDeps = {
   setTimeout?: (handler: () => void, ms: number) => number
   clearTimeout?: (timer: number) => void
   now?: () => number
+  /** How long Carson must be quiet before a request is taken, and the most it waits (tests). */
+  settle?: { quietMs: number; maxMs: number }
 }
 
 /** One open WebRTC leg of a call. */

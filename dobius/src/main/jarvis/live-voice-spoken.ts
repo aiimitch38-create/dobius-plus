@@ -35,7 +35,13 @@ export function speakableReply(text: string): string {
 
 // Why a lead-in, not a setting on the session: the voice paraphrases every
 // commentary by default; this asks for one answer to be said as written.
-export const LIVE_WORD_FOR_WORD_LEAD = "Say ADAM's answer to Carson exactly as written, word for word: "
+export const LIVE_WORD_FOR_WORD_LEAD =
+  'Your answer. Say it to Carson exactly as written, word for word: '
+
+// Why a lead-in on every answer: without one the voice treated the answer as
+// someone else's and narrated it ("It says...", "waiting on ADAM").
+export const LIVE_OWN_ANSWER_LEAD =
+  'Your answer. Say it to Carson in the first person, keeping its words; you may shorten it: '
 
 /** What the voice says for ADAM's result; `wordForWord` asks it not to paraphrase. */
 export function spokenFor(result: JarvisAskResult, wordForWord: boolean): string {
@@ -43,7 +49,8 @@ export function spokenFor(result: JarvisAskResult, wordForWord: boolean): string
     return ''
   }
   // Why the budget covers the lead-in too: the cap is on the whole commentary.
-  const lead = wordForWord && result.kind === 'answer' ? LIVE_WORD_FOR_WORD_LEAD : ''
+  const lead =
+    result.kind !== 'answer' ? '' : wordForWord ? LIVE_WORD_FOR_WORD_LEAD : LIVE_OWN_ANSWER_LEAD
   const spoken = fitTokens(
     speakableReply(result.text),
     LIVE_COMMENTARY_TOKEN_BUDGET - estimateTokens(lead)

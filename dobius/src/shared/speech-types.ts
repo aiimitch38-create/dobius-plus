@@ -160,7 +160,11 @@ export type OpenAiLiveErrorKind =
   | 'over-cap'
   | 'meter-unavailable'
 
-export type OpenAiLiveFailure = { ok: false; kind: OpenAiLiveErrorKind; error: string }
+export type OpenAiLiveFailure = {
+  ok: false
+  kind: OpenAiLiveErrorKind
+  error: string
+}
 
 /** What the window gets back from a session create: never the API key. */
 export type OpenAiLiveSessionResult =
@@ -212,12 +216,24 @@ export type LiveVoiceNotice =
    * ADAM's own message to Carson (`dobius adam notify`), said once the call is
    * quiet and framed as his message. ADAM is trusted; main checked the text.
    */
-  | { kind: 'adam-says'; text: string; urgent?: boolean }
+  | {
+      kind: 'adam-says'
+      text: string
+      urgent?: boolean
+      /** ADAM's answer to a request whose call leg dropped; held to the answer's own cap. */
+      answer?: boolean
+      /** The answer must be said word for word (the "Read ADAM's facts word for word" setting). */
+      verbatim?: boolean
+      /** When Carson asked (ms since epoch): a stop or a newer request after it makes the answer stale. */
+      askedAt?: number
+    }
 
 /** Session events the window reports to main's spend meter. */
 export type LiveVoiceSessionReport = {
   type: 'paused' | 'resumed' | 'closed'
   callToken: string
+  /** On `closed`: the window is reconnecting this call, so ADAM's turn is kept. */
+  reconnecting?: boolean
 }
 
 /** ElevenLabs key status sent to Settings; the key itself never is (#24). */
@@ -247,7 +263,11 @@ export type JarvisAskResult =
   | { kind: 'queued'; text: string }
 
 /** The project on Carson's screen when he started talking or typing; tells ADAM what "this project" means. */
-export type AdamLookingAt = { project: string; workspace: string; folder: string | null }
+export type AdamLookingAt = {
+  project: string
+  workspace: string
+  folder: string | null
+}
 
 /** One saved row of ADAM's thread. Main owns the thread; extra fields (tone, voice, report) pass through. */
 export type AdamThreadRow = {
