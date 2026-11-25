@@ -12,7 +12,7 @@ import type { BoardProjectOption, BoardWorkspaceTab } from '../board-chrome/Boar
 import { boardConsoleActivity } from './board-console-activity'
 import { boardShapeSelector, consoleCountsByWorktree } from './board-shape'
 import { boardUsageSummary, type BoardUsageSummary } from './board-usage-summary'
-import { boardRoomTabs, boardWorkspaceTabs } from './board-workspace-tabs'
+import { boardRoomTabs, boardWorkspaceTabs, localRooms } from './board-workspace-tabs'
 import { boardRepoIdForWorkspace } from './board-room-project'
 
 export type BoardRouteData = {
@@ -38,6 +38,7 @@ export function useBoardRouteData(): BoardRouteData {
   )
   const repos = useAppStore((s) => s.repos)
   const rooms = useAppStore((s) => s.folderWorkspaces)
+  const projectGroups = useAppStore((s) => s.projectGroups)
   // Why: both selectors hold their value across position-only card changes, so
   // a card drag (a store write per pointer move) never re-renders the route.
   const selectBoard = useMemo(() => boardShapeSelector(worktreeId), [worktreeId])
@@ -85,9 +86,9 @@ export function useBoardRouteData(): BoardRouteData {
   const workspaces = useMemo(
     () => [
       ...boardWorkspaceTabs(worktrees, consoleCounts, worktreeId),
-      ...boardRoomTabs(rooms, repoPath, consoleCounts)
+      ...boardRoomTabs(localRooms(rooms, projectGroups), repoPath, consoleCounts)
     ],
-    [consoleCounts, repoPath, rooms, worktrees, worktreeId]
+    [consoleCounts, projectGroups, repoPath, rooms, worktrees, worktreeId]
   )
 
   // Computed per render (cheap): subscribing to statusEpoch re-renders as entries go stale.

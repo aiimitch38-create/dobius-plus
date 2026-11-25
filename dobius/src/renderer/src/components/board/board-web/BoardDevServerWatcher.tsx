@@ -2,7 +2,6 @@ import { useEffect } from 'react'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { getBoard } from '@/store/slices/board'
-import { findWorktreeById } from '@/store/slices/worktree-helpers'
 import { screenToWorld } from '../board-canvas/board-viewport'
 import { boardShowsOrigin, devServerUrlForPort } from './dev-server-url'
 
@@ -20,7 +19,7 @@ export function BoardDevServerWatcher({ worktreeId }: { worktreeId: string }): n
         if (event.worktreeId !== worktreeId) {
           return
         }
-        const repoId = findWorktreeById(useAppStore.getState().worktreesByRepo, worktreeId)?.repoId
+        const repoId = useAppStore.getState().getKnownWorktreeById(worktreeId)?.repoId
         void window.api.workspacePorts
           .scan({ repoId })
           .then((result) => {

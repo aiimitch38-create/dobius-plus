@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   boardRoomTabs,
   boardWorkspaceTabs,
+  localRooms,
   repoIdForRoom,
   type BoardRoomSource
 } from './board-workspace-tabs'
@@ -88,6 +89,8 @@ describe('boardRoomTabs', () => {
     name: id.toUpperCase(),
     folderPath: '/code/app',
     comment: '',
+    projectGroupId: 'g',
+    connectionId: null,
     isArchived: false,
     createdAt: 1,
     ...extra
@@ -112,6 +115,16 @@ describe('boardRoomTabs', () => {
 
   it('shows nothing without a project folder', () => {
     expect(boardRoomTabs([room('a')], null, {})).toEqual([])
+  })
+
+  it('keeps remote rooms out, whether the room or its group is on SSH', () => {
+    const rooms = [
+      room('local', { projectGroupId: 'g-local' }),
+      room('own-ssh', { projectGroupId: 'g-local', connectionId: 'host' }),
+      room('group-ssh', { projectGroupId: 'g-ssh' })
+    ]
+    const groups = [{ id: 'g-local' }, { id: 'g-ssh', connectionId: 'host' }]
+    expect(localRooms(rooms, groups).map((r) => r.id)).toEqual(['local'])
   })
 })
 

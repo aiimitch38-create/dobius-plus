@@ -45,8 +45,25 @@ export function boardWorkspaceTabs(
 
 export type BoardRoomSource = Pick<
   FolderWorkspace,
-  'id' | 'name' | 'folderPath' | 'comment' | 'isArchived' | 'createdAt' | 'purpose'
+  | 'id'
+  | 'name'
+  | 'folderPath'
+  | 'comment'
+  | 'isArchived'
+  | 'createdAt'
+  | 'purpose'
+  | 'connectionId'
+  | 'projectGroupId'
 >
+
+/** Rooms are local-only: drop any folder workspace that runs on SSH, itself or via its group. */
+export function localRooms<R extends BoardRoomSource>(
+  rooms: readonly R[],
+  groups: readonly { id: string; connectionId?: string | null }[]
+): R[] {
+  const remoteGroups = new Set(groups.filter((g) => g.connectionId).map((g) => g.id))
+  return rooms.filter((r) => !r.connectionId && !remoteGroups.has(r.projectGroupId))
+}
 
 /** The project whose folder a room sits on, so the Board keeps its tabs while a room is open. */
 export function repoIdForRoom<R extends { id: string; path: string; connectionId?: string | null }>(

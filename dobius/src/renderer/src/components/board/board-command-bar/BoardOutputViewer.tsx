@@ -12,7 +12,6 @@ import {
   writeRuntimeFile
 } from '@/runtime/runtime-file-client'
 import { useAppStore } from '@/store'
-import { findWorktreeById } from '@/store/slices/worktree-helpers'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { BOARD_MONO_CLASS } from '../board-chrome/board-surface-classes'
@@ -32,7 +31,7 @@ type BoardOutputViewerProps = {
  */
 async function saveReportToOutputs(worktreeId: string, report: BoardThreadReport): Promise<string> {
   const state = useAppStore.getState()
-  const worktreePath = findWorktreeById(state.worktreesByRepo, worktreeId)?.path
+  const worktreePath = state.getKnownWorktreeById(worktreeId)?.path
   if (!worktreePath) {
     throw new Error('Worktree path is not known yet')
   }

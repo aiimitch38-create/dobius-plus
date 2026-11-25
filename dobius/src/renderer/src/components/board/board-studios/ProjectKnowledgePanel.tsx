@@ -6,7 +6,7 @@ import type { KnowledgeTree } from '../../../../../shared/knowledge'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
-import { findWorktreeById } from '@/store/slices/worktree-helpers'
+import { boardRepoIdForWorkspace } from '../board-route/board-room-project'
 import { buildMemoryPushPrompt, splitKnowledgeNotes, type MemoryNote } from './memory-studio-notes'
 import { PushToConsoleMenu } from './PushToConsoleMenu'
 import { StudioEmptyState } from './StudioEmptyState'
@@ -23,10 +23,10 @@ function errorText(error: unknown): string {
 
 function useProjectRoots(worktreeId: string | null): string[] {
   const worktreePath = useAppStore((s) =>
-    worktreeId ? (findWorktreeById(s.worktreesByRepo, worktreeId)?.path ?? null) : null
+    worktreeId ? (s.getKnownWorktreeById(worktreeId)?.path ?? null) : null
   )
   const repoPath = useAppStore((s) => {
-    const repoId = worktreeId ? findWorktreeById(s.worktreesByRepo, worktreeId)?.repoId : null
+    const repoId = boardRepoIdForWorkspace(s, worktreeId)
     return repoId ? (s.repos.find((repo) => repo.id === repoId)?.path ?? null) : null
   })
   return useMemo(

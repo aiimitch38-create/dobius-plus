@@ -8,7 +8,6 @@ import { getSettingsForWorktreeRuntimeOwner } from '@/lib/worktree-runtime-owner
 import { writeRuntimeFile } from '@/runtime/runtime-file-client'
 import { useAppStore } from '@/store'
 import { getBoard } from '@/store/slices/board'
-import { findWorktreeById } from '@/store/slices/worktree-helpers'
 import { diagramScope, type DiagramScope } from './diagram-board-scope'
 import { useDiagramJobs } from './diagram-job'
 import { toExcalidraw } from './diagram-excalidraw'
@@ -57,7 +56,7 @@ function collectDrawnDiagram(worktreeId: string): DiagramScope & {
 /** Writes the board's diagram to the workspace as `.excalidraw`; returns the path or throws. */
 export async function exportDiagramExcalidraw(worktreeId: string): Promise<string> {
   const { shapes, arrows, relativeFile } = collectDrawnDiagram(worktreeId)
-  const worktreePath = findWorktreeById(useAppStore.getState().worktreesByRepo, worktreeId)?.path
+  const worktreePath = useAppStore.getState().getKnownWorktreeById(worktreeId)?.path
   if (!worktreePath) {
     throw new Error(translate('board.diagram.nothingToExport', 'There is no diagram to export.'))
   }

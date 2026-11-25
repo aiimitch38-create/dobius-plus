@@ -5,7 +5,6 @@ import { joinPath } from '@/lib/path'
 import { getSettingsForWorktreeRuntimeOwner } from '@/lib/worktree-runtime-owner'
 import { deleteRuntimePath, readRuntimeFileContent } from '@/runtime/runtime-file-client'
 import { useAppStore } from '@/store'
-import { findWorktreeById } from '@/store/slices/worktree-helpers'
 import { pushNoteToConsole } from '../cards/note-push'
 import { MEMORY_PROPOSALS_FILE, parseProposals, type MemoryProposal } from './memory-entries'
 
@@ -21,7 +20,7 @@ export type ProposalsState =
 
 function fileContext(worktreeId: string) {
   const state = useAppStore.getState()
-  const worktreePath = findWorktreeById(state.worktreesByRepo, worktreeId)?.path ?? null
+  const worktreePath = state.getKnownWorktreeById(worktreeId)?.path ?? null
   if (!worktreePath) {
     return null
   }

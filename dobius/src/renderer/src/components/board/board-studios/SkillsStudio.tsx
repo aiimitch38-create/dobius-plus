@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
-import { findWorktreeById } from '@/store/slices/worktree-helpers'
 import type { DiscoveredSkill } from '../../../../../shared/skills'
 import { SkillCheckupPanel } from '@/components/skills/SkillCheckupPanel'
 import { SkillEditorPanel, type SkillEditorTarget } from '@/components/skills/SkillEditorPanel'
@@ -42,7 +41,7 @@ export function SkillsStudio({
 }): React.JSX.Element {
   useStudioCloseOverride('closeSkillsPage', onClose)
   const worktreePath = useAppStore((s) =>
-    worktreeId ? (findWorktreeById(s.worktreesByRepo, worktreeId)?.path ?? null) : null
+    worktreeId ? (s.getKnownWorktreeById(worktreeId)?.path ?? null) : null
   )
   const [tab, setTab] = useState<SkillsTab>('browse')
   const [editor, setEditor] = useState<SkillEditorTarget | null>(null)

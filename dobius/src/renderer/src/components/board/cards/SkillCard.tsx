@@ -4,7 +4,6 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { getBoard } from '@/store/slices/board'
-import { findWorktreeById } from '@/store/slices/worktree-helpers'
 import type { DiscoveredSkill } from '../../../../../shared/skills'
 import { buildSkillRunPrompt } from './board-card-extras'
 import type { CardBodyProps } from './card-body-props'
@@ -27,7 +26,7 @@ export function SkillCard({
 
   useEffect(() => {
     let cancelled = false
-    const cwd = findWorktreeById(useAppStore.getState().worktreesByRepo, worktreeId)?.path ?? null
+    const cwd = useAppStore.getState().getKnownWorktreeById(worktreeId)?.path ?? null
     window.api.skills.discover({ cwd }).then(
       (result) => !cancelled && setSkills(result.skills),
       (error: unknown) => {

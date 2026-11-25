@@ -12,7 +12,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { findWorktreeById } from '@/store/slices/worktree-helpers'
 import { worktreeDevServers } from './dev-server-url'
 import { WEB_TILE_DEVICES } from './web-tile-devices'
 
@@ -47,7 +46,7 @@ export function WebTileExtras({
   const rescan = (): void => {
     setServers(null)
     setScanError(null)
-    const repoId = findWorktreeById(useAppStore.getState().worktreesByRepo, worktreeId)?.repoId
+    const repoId = useAppStore.getState().getKnownWorktreeById(worktreeId)?.repoId
     window.api.workspacePorts.scan({ repoId }).then(
       (result) => {
         setServers(worktreeDevServers(result.ports, worktreeId))

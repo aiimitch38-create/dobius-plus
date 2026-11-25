@@ -10,7 +10,6 @@ import { getSettingsForWorktreeRuntimeOwner } from '@/lib/worktree-runtime-owner
 import { readRuntimeFileContent } from '@/runtime/runtime-file-client'
 import { useAppStore } from '@/store'
 import { getBoard } from '@/store/slices/board'
-import { findWorktreeById } from '@/store/slices/worktree-helpers'
 import { diagramPlacement } from './diagram-board-scope'
 import { pushNoteToConsole } from '../cards/note-push'
 import {
@@ -168,10 +167,7 @@ export async function startDiagramJob(args: {
   mode: DiagramColorMode
   effort: DiagramEffort
 }): Promise<string | null> {
-  const worktreePath = findWorktreeById(
-    useAppStore.getState().worktreesByRepo,
-    args.worktreeId
-  )?.path
+  const worktreePath = useAppStore.getState().getKnownWorktreeById(args.worktreeId)?.path
   if (!worktreePath) {
     return translate('board.diagram.noWorkspace', 'Open a workspace first.')
   }
