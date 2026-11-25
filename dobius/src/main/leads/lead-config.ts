@@ -11,11 +11,20 @@ export const LEAD_PROFILE_PATTERN = LEAD_ID_PATTERN
 export const LEAD_PROFILE_PREFIX = 'lead-'
 export const DEFAULT_WORKER_AGENT: TuiAgent = 'codex'
 
+/** Which CLI runs the lead itself. Hermes is the default; Claude Code needs no extra login. */
+export type LeadAgent = 'hermes' | 'claude'
+const LEAD_AGENTS: readonly LeadAgent[] = ['hermes', 'claude']
+// Why so strict: the model goes into a shell command unquoted.
+const LEAD_MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+
 export type LeadConfig = {
   profile: string
   projectId: string
   workerAgent: TuiAgent
   maxWorkers: number
+  leadAgent: LeadAgent
+  /** Claude Code only: `--model` for the lead (e.g. haiku). Absent = the CLI default. */
+  leadModel?: string
 }
 
 export function leadConfigPath(repoPath: string): string {
@@ -38,7 +47,8 @@ export function defaultLeadConfig(repoPath: string): LeadConfig {
     profile: `${LEAD_PROFILE_PREFIX}${slug}`,
     projectId: slug,
     workerAgent: DEFAULT_WORKER_AGENT,
-    maxWorkers: MAX_WORKERS_PER_LEAD
+    maxWorkers: MAX_WORKERS_PER_LEAD,
+    leadAgent: 'hermes'
   }
 }
 
@@ -57,7 +67,7 @@ export function validateLeadConfig(value: unknown, filePath: string): LeadConfig
   if (!isRecord(value)) {
     throw new Error(`${filePath}: expected a JSON object`)
   }
-  const { profile, projectId, workerAgent, maxWorkers } = value
+  const { profile, projectId, workerAgent, maxWorkers, leadAgent, leadModel } = value
   if (typeof profile !== 'string' || !LEAD_PROFILE_PATTERN.test(profile)) {
     throw new Error(`${filePath}: "profile" must match ${LEAD_PROFILE_PATTERN}`)
   }
@@ -73,9 +83,27 @@ export function validateLeadConfig(value: unknown, filePath: string): LeadConfig
     maxWorkers < 1 ||
     maxWorkers > MAX_WORKERS_PER_LEAD
   ) {
-    throw new Error(`${filePath}: "maxWorkers" must be an integer from 1 to ${MAX_WORKERS_PER_LEAD}`)
+    throw new Error(
+      `${filePath}: "maxWorkers" must be an integer from 1 to ${MAX_WORKERS_PER_LEAD}`
+    )
   }
-  return { profile, projectId, workerAgent, maxWorkers }
+  if (typeof leadAgent !== 'string' || !(LEAD_AGENTS as readonly string[]).includes(leadAgent)) {
+    throw new Error(`${filePath}: "leadAgent" must be one of ${LEAD_AGENTS.join(', ')}`)
+  }
+  if (
+    leadModel !== undefined &&
+    (typeof leadModel !== 'string' || !LEAD_MODEL_PATTERN.test(leadModel))
+  ) {
+    throw new Error(`${filePath}: "leadModel" must match ${LEAD_MODEL_PATTERN}`)
+  }
+  return {
+    profile,
+    projectId,
+    workerAgent,
+    maxWorkers,
+    leadAgent: leadAgent as LeadAgent,
+    ...(leadModel === undefined ? {} : { leadModel })
+  }
 }
 
 /** Reads <repo>/.dobius/lead.json; missing keys take the repo-derived defaults. */

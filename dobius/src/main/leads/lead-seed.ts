@@ -36,21 +36,29 @@ export function assertLeadProfile(profile: string): string {
   return profile
 }
 
-export function buildLeadLaunchCommand(profile: string, seedPath: string): string {
-  // Why: the profile passed the strict pattern, so it needs no quoting; the path is arbitrary.
-  return `hermes -p ${assertLeadProfile(profile)} chat --tui --query-file ${shellQuote(seedPath)}`
+export function buildLeadLaunchCommand(config: LeadConfig, seedPath: string): string {
+  // Why: the profile and model passed strict patterns, so they need no quoting; the path is arbitrary.
+  const profile = assertLeadProfile(config.profile)
+  if (config.leadAgent === 'claude') {
+    const model = config.leadModel ? ` --model ${config.leadModel}` : ''
+    return `claude${model} "$(cat ${shellQuote(seedPath)})"`
+  }
+  return `hermes -p ${profile} chat --tui --query-file ${shellQuote(seedPath)}`
 }
 
 export function buildLeadSeedText(input: Omit<LeadSeedInput, 'homeDir'>): string {
   const { repoPath, config, instructions } = input
+  const claude = config.leadAgent === 'claude'
   return [
-    instructions.trimEnd(),
+    claude
+      ? instructions.trimEnd().replace('You are Hermes profile', 'You are the Claude Code lead')
+      : instructions.trimEnd(),
     '',
     '---',
     '## Live context (written by Dobius at launch)',
     `- Repo path: ${repoPath}`,
     `- Project id: ${config.projectId}`,
-    `- Your Hermes profile: ${config.profile}`,
+    claude ? `- Your lead id: ${config.profile}` : `- Your Hermes profile: ${config.profile}`,
     `- Worker agent: ${config.workerAgent}`,
     `- Caps: ${config.maxWorkers} workers for you, ${MAX_WORKERS_TOTAL} consoles on the whole Board`,
     '',
@@ -69,5 +77,5 @@ export function writeLeadSeed(input: LeadSeedInput): LeadSeed {
   mkdirSync(dir, { recursive: true })
   const seedPath = join(dir, SEED_FILE_NAME)
   writeFileSync(seedPath, buildLeadSeedText(input), { mode: 0o600 })
-  return { seedPath, command: buildLeadLaunchCommand(input.config.profile, seedPath) }
+  return { seedPath, command: buildLeadLaunchCommand(input.config, seedPath) }
 }

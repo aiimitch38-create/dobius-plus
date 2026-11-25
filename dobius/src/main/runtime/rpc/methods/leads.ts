@@ -164,7 +164,10 @@ export async function leadConsoles(
   return { consoles, staleCardIds, recentInputCardIds }
 }
 
-async function startLead(runtime: DobiusRuntimeService, selector: string): Promise<LeadStatusEntry> {
+async function startLead(
+  runtime: DobiusRuntimeService,
+  selector: string
+): Promise<LeadStatusEntry> {
   const worktree = await runtime.showManagedWorktree(selector)
   const existing = watchers.get(worktree.id)
   if (existing) {
@@ -189,7 +192,7 @@ async function startLead(runtime: DobiusRuntimeService, selector: string): Promi
     spawnLeadConsole: async ({ replaceStaleCardIds }) => {
       const { delivered } = await spawnBoardConsole(runtime, {
         worktree: `id:${worktreeId}`,
-        agent: 'hermes',
+        agent: config.leadAgent,
         title: `Lead · ${config.profile}`,
         role: 'lead',
         leadId: config.profile,
