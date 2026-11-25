@@ -21,12 +21,18 @@ const HANG_UP =
 export const LIVE_PAUSE_MARK = ' (long pause) '
 
 export function isStopIntent(said: string): boolean {
-  return STOP.test(normalize(said))
+  return STOP.test(normalize(latestWords(said)))
+}
+
+// Why: earlier, unanswered words ("dinner is at six (long pause) stop") must
+// not hide a stop or hang-up said after them.
+function latestWords(said: string): string {
+  return said.split(LIVE_PAUSE_MARK.trim()).at(-1) ?? said
 }
 
 /** Carson asked to end the call ("hang up", "goodbye"). */
 export function isHangUpIntent(said: string): boolean {
-  return HANG_UP.test(normalize(said))
+  return HANG_UP.test(normalize(latestWords(said)))
 }
 
 export type TranscriptRecorder = (line: {

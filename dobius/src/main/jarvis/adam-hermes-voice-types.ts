@@ -46,22 +46,20 @@ export const ADAM_COMPACTION_TIMEOUT_TEXT =
   'ADAM was tidying his memory for much longer than usual, so Dobius+ stopped the request. Send your message again.'
 
 /**
- * ADAM's /reasoning word for one Hermes session, sent only when it changes.
- * Why per turn: voice and the Board share one session (adamEffortFor).
+ * ADAM's /reasoning word for one Hermes session, before every turn.
+ * Why every turn, no cache: voice and the Board share one session
+ * (adamEffortFor), and Hermes can re-derive effort (a resume, a model switch).
+ * Why approval.pending first: it is a read-only RPC that waits for the agent
+ * build, so the set lands on the built agent, not on a resume it would lose to.
  * Session-scoped: Hermes refuses an unknown session instead of going global.
  */
 export class Effort {
-  private sent: string | null = null
-
   async apply(rpc: HermesRpc, sessionId: string, effort?: AdamEffort): Promise<void> {
-    const key = `${sessionId}:${effort}`
-    if (!effort || key === this.sent) {
+    if (!effort) {
       return
     }
+    await rpc.request('approval.pending', { session_id: sessionId }, 30_000).catch(() => undefined)
     const params = { session_id: sessionId, key: 'reasoning', value: effort }
-    await rpc.request('config.set', params, 2_000).then(
-      () => (this.sent = key),
-      () => undefined
-    )
+    await rpc.request('config.set', params, 2_000).catch(() => undefined)
   }
 }

@@ -267,6 +267,18 @@ describe('transcripts in the ADAM thread', () => {
     )
   })
 
+  it('a "stop" after a long pause still stops, whatever was said before it', async () => {
+    const call = makeCall()
+    await connected(call)
+    peer().channel.emit({ type: 'session.input_transcript.delta', delta: 'Dinner is at six.' })
+    await vi.advanceTimersByTimeAsync(10_000)
+    peer().channel.emit({ type: 'session.input_transcript.delta', delta: 'ADAM stop' })
+    peer().channel.emit({ type: 'session.delegation.created' })
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(api.liveCancel).toHaveBeenCalled()
+    expect(api.liveDelegate).not.toHaveBeenCalled()
+  })
+
   it('saves small talk the voice answered itself, and not delegated turns', async () => {
     const call = makeCall()
     await connected(call)

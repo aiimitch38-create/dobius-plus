@@ -89,7 +89,7 @@ describe('Adam Hermes voice session', () => {
     })
   })
 
-  it('sets the effort for this session only, before the turn, and only when it changes', async () => {
+  it('sets the effort for this session only, on the built agent, before every turn', async () => {
     const turn = async (text: string, effort: 'low' | 'high', count: number): Promise<void> => {
       const answer = client.ask(text, effort)
       await submitted(count)
@@ -101,10 +101,11 @@ describe('Adam Hermes voice session', () => {
     await turn('think hard', 'high', 3)
     const methods = request.mock.calls.map(([method]) => method)
     const sets = request.mock.calls.filter(([method]) => method === 'config.set')
-    expect(sets.map(([, params]) => params)).toEqual([
-      { session_id: 'voice-1', key: 'reasoning', value: 'low' },
-      { session_id: 'voice-1', key: 'reasoning', value: 'high' }
-    ])
+    expect(sets.map(([, params]) => params)).toEqual(
+      ['low', 'low', 'high'].map((value) => ({ session_id: 'voice-1', key: 'reasoning', value }))
+    )
+    // The build wait, then the set, then the turn.
+    expect(methods.indexOf('approval.pending')).toBeLessThan(methods.indexOf('config.set'))
     expect(methods.indexOf('config.set')).toBeLessThan(methods.indexOf('prompt.submit'))
   })
 
