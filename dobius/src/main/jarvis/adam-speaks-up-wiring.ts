@@ -27,12 +27,16 @@ import { AdamMorningBrief, type MorningBriefImessage } from './adam-morning-brie
 import { createBriefDayStore, createVerifiedHandleStore } from './adam-speaks-up-store'
 import { AdamNotifier, setAdamNotifier } from './adam-notify'
 import { AdamStaleWatch, type StaleAlert } from './adam-stale-watch'
+import { AdamCardWatch, type CardAlert } from './adam-card-watch'
+import { ADAM_BUSY_TEXT, ADAM_COMPACTING_TEXT } from './adam-conversation'
+import { vertexTaskStore } from '../vertex/vertex-task-store'
 import type { AdamThreadStore } from './adam-thread-store'
 import { sendLiveReport } from './live-voice-ipc'
 import { startTextIntake } from '../text-intake/text-intake-wiring'
 import type { KitchenReport } from '../vertex/kitchen-notice'
 
 const STALE_CHECK_MS = 30_000
+const CARD_CHECK_MS = 60_000
 const BRIEF_CHECK_MS = 60_000
 // Why a pause after waking: Wi-Fi and Hermes need a moment before ADAM can answer.
 const AFTER_WAKE_MS = 20_000
@@ -86,6 +90,18 @@ function staleToCarson(alert: StaleAlert, thread: () => AdamThreadStore): void {
   if (!spoken) {
     showAdamNotification('ADAM', alert.spoken)
   }
+}
+
+/** Stalled cards reach Carson as one thread row each and one Mac notification. */
+function cardsToCarson(alerts: CardAlert[], thread: () => AdamThreadStore): void {
+  for (const alert of alerts) {
+    const row = { id: `conductor:${randomUUID()}`, role: 'assistant' as const, text: alert.display }
+    void thread()
+      .append({ ...row, conductor: true })
+      .catch((error) => console.warn('ADAM card alert row could not be saved:', error))
+  }
+  const body = alerts.length === 1 ? alerts[0].display : `${alerts.length} Kanban cards look stalled.`
+  showAdamNotification('ADAM: stalled work', body)
 }
 
 /** Kitchen notices (build plan 7.15) reach Carson the same way. */
@@ -192,6 +208,26 @@ export function startAdamSpeaksUp(
   if (stale) {
     unref(setInterval(() => void stale.check().catch(() => undefined), STALE_CHECK_MS))
   }
+  const cards = new AdamCardWatch({
+    cards: () => vertexTaskStore.list(),
+    thresholdMinutes: () => settings().reminderMinutes,
+    enabled: () => settings().tapOnShoulder,
+    isBusy: adam.isBusy,
+    alert: (alerts) => cardsToCarson(alerts, thread),
+    nudge: async (text) => {
+      const result = await adam.ask(text, { source: 'schedule', said: 'Card watch' })
+      return !(
+        result.kind === 'error' &&
+        (result.text === ADAM_BUSY_TEXT || result.text === ADAM_COMPACTING_TEXT)
+      )
+    }
+  })
+  unref(
+    setInterval(
+      () => void cards.check().catch((error) => console.warn('Card watch failed:', error)),
+      CARD_CHECK_MS
+    )
+  )
   const overnight = new OvernightLog()
   const brief = new AdamMorningBrief({
     settings: () => ({ enabled: settings().morningBrief, time: settings().morningBriefTime }),
