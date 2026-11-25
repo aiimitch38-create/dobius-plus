@@ -502,8 +502,9 @@ describe('delegation round trip', () => {
     expect(ask).not.toHaveBeenCalled()
   })
 
-  it('a second request waits in line and runs once ADAM is free', async () => {
-    const calls = new LiveVoiceCalls({ ...depsFor(), queueWaitMs: 60_000, now: undefined })
+  it('a second request waits in line, keeps its project, and runs once ADAM is free', async () => {
+    const deps = { ...depsFor(), queueWaitMs: 60_000, now: undefined }
+    const calls = new LiveVoiceCalls(deps)
     calls.callStarted(7)
     const first = calls.delegate(7, { request: 'one' })
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
@@ -511,9 +512,12 @@ describe('delegation round trip', () => {
     const second = calls.delegate(7, { request: 'two' })
     const third = await calls.delegate(7, { request: 'three' })
     expect(third).toMatchObject({ speak: LIVE_STILL_WORKING_TEXT })
+    deps.lookingAt = () => ({ project: 'Beta', workspace: 'main', folder: null })
     firstTurn?.resolve({ kind: 'answer', text: 'First.' })
     await first
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(2))
+    expect(String(ask.mock.calls[1]?.[0])).toMatch(/Dobius/)
+    expect(String(ask.mock.calls[1]?.[0])).not.toMatch(/Beta/)
     pending?.resolve({ kind: 'answer', text: 'Second.' })
     await expect(second).resolves.toMatchObject({ kind: 'answer' })
   })

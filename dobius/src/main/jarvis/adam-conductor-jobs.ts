@@ -24,12 +24,13 @@ function statusOf(entry: Tracked): ConductorJob['status'] {
  */
 export async function conductorJobs(
   tracked: Iterable<Tracked>,
-  identify: ConductorDeps['identify']
+  identify: ConductorDeps['identify'],
+  max = CONDUCTOR_JOBS_MAX
 ): Promise<ConductorJob[]> {
   const waiting = (entry: Tracked): number => (statusOf(entry) === 'needs-carson' ? 0 : 1)
   const newest = [...tracked]
     .toSorted((a, b) => waiting(a) - waiting(b) || b.sentAt - a.sentAt)
-    .slice(0, CONDUCTOR_JOBS_MAX)
+    .slice(0, max)
   return Promise.all(
     newest.map(async (entry) => {
       const identity = await identify(entry.handle).catch(() => null)

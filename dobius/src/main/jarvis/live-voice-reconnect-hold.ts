@@ -94,5 +94,6 @@ export async function waitUntilFree(
     }
     await new Promise((resolve) => setTimeout(resolve, LIVE_QUEUE_POLL_MS))
   }
-  return true
+  // Why re-check: a long pause (sleep, a stalled main) can end the loop late.
+  return isCurrent() && now() <= until
 }

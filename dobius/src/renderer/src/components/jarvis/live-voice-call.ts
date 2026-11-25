@@ -14,6 +14,7 @@ import {
   LIVE_SPEAKING_POLL_MS,
   LIVE_SPEAKING_QUIET_MS,
   LIVE_SPEAKING_SILENCE_MS,
+  LIVE_SIDE_TALK_GAP_MS,
   type LivePeerCall,
   type LiveVoiceCallDeps,
   type LiveVoiceSnapshot,
@@ -238,6 +239,15 @@ export class LiveVoiceCall {
         this.settleState()
         return
       case 'input':
+        // Why: words the voice let pass (side talk, a video) must not be glued
+        // onto the next request; after a long silence they become call context.
+        if (
+          !this.delegations.awaitingWords &&
+          this.now() - this.lastInputAt > LIVE_SIDE_TALK_GAP_MS &&
+          this.transcript.peekInput() !== ''
+        ) {
+          this.transcript.flush()
+        }
         this.transcript.addInput(event.delta, this.delegations.awaitingWords)
         this.lastInputAt = this.now()
         this.touchIdle()

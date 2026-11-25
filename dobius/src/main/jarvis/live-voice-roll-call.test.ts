@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { matchQuickHand, runQuickHand, type QuickHandsDeps } from './live-voice-quick-hands'
 import { rollCallAnswer, terminalsInProject } from './live-voice-roll-call'
+import { waitUntilFree } from './live-voice-reconnect-hold'
 
 const TERMINALS = [
   { handle: 'h1', name: 'Juniper', project: 'epoxy-it-right' },
@@ -88,5 +89,35 @@ describe('safety of the new shortcuts', () => {
   it('says a project count without any terminal name', async () => {
     const result = await runQuickHand('how many terminals are open in pocket cologne', deps())
     expect(result?.speak).toBe('One terminal is open there.')
+  })
+})
+
+describe('waiting in line', () => {
+  it('gives up when it wakes after the deadline, even if ADAM is free by then', async () => {
+    let now = 0
+    let busy = true
+    const waiting = waitUntilFree(
+      () => {
+        const was = busy
+        busy = false
+        now = 60 * 60_000
+        return was
+      },
+      () => true,
+      3 * 60_000,
+      () => now
+    )
+    await expect(waiting).resolves.toBe(false)
+  })
+
+  it('goes ahead once ADAM is free in time', async () => {
+    let calls = 0
+    await expect(
+      waitUntilFree(
+        () => calls++ < 1,
+        () => true,
+        60_000
+      )
+    ).resolves.toBe(true)
   })
 })

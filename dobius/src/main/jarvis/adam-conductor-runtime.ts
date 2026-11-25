@@ -1,14 +1,15 @@
 // The live runtime behind the conductor: the same agent status, terminal read
 // (transcript + screen) and terminal list `dobius terminal` serves.
 import { basename } from 'node:path'
-import type {
-  RuntimeTerminalAgentStatus,
-  RuntimeTerminalRead
-} from '../../shared/runtime-types'
+import type { RuntimeTerminalAgentStatus, RuntimeTerminalRead } from '../../shared/runtime-types'
 import type { AdamConductor } from './adam-conductor'
 import type { ConductorDeps, ConductorRead } from './adam-conductor-types'
 import { QuickHandCancelled, QuickHandRefused, type QuickHandsDeps } from './live-voice-quick-hands'
-import { paneSpotsOf, quickTerminalOf, type QuickHandsRuntime } from './live-voice-quick-hands-runtime'
+import {
+  paneSpotsOf,
+  quickTerminalOf,
+  type QuickHandsRuntime
+} from './live-voice-quick-hands-runtime'
 
 export type ConductorRuntime = {
   listTerminals: QuickHandsRuntime['listTerminals']
@@ -83,7 +84,8 @@ export function trackedQuickHands(
 ): QuickHandsDeps {
   return {
     ...hands,
-    jobs: async () => (await conductor()?.jobs()) ?? [],
+    // Why every job: the roll call counts them all and names only a few.
+    jobs: async () => (await conductor()?.jobs(Infinity)) ?? [],
     typeInto: async (handle, text, isCurrent) => {
       try {
         await hands.typeInto(handle, text, isCurrent)

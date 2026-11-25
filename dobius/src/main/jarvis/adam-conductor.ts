@@ -133,8 +133,8 @@ export class AdamConductor {
   }
 
   /** The tracked jobs as a model may hear them (adam-conductor-jobs.ts). */
-  jobs(): Promise<ConductorJob[]> {
-    return conductorJobs(this.tracked.values(), this.deps.identify)
+  jobs(max?: number): Promise<ConductorJob[]> {
+    return conductorJobs(this.tracked.values(), this.deps.identify, max)
   }
 
   /** Every tracked job's waiting and working clocks, for the stale alerts. */

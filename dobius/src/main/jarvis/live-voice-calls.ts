@@ -245,6 +245,7 @@ export class LiveVoiceCalls {
       // Why wait, not refuse: Carson's second request goes in line behind the
       // first (or a typed Board turn) instead of being dropped. One waits; a
       // third is refused. It never cancels or interrupts ADAM.
+      const lookingAt = this.deps.lookingAt()
       if (this.delegation || this.deps.isAdamBusy()) {
         const free = this.queued ? false : await this.waitForAdam(isCurrent)
         if (!isCurrent()) {
@@ -261,7 +262,7 @@ export class LiveVoiceCalls {
       this.progressNotes.reset()
       const adamStart = clock()
       const lines = this.quickTurns?.contextLines(windowLines, LIVE_CALL_LINES_MAX) ?? windowLines
-      const result = await this.deps.ask(liveVoiceMessage(request, this.deps.lookingAt(), lines), {
+      const result = await this.deps.ask(liveVoiceMessage(request, lookingAt, lines), {
         source: 'voice',
         said: request
       })
