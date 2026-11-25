@@ -72,10 +72,10 @@ describe('boardWorkspace', () => {
       repoPath: '/r/LEAD',
       config: base,
       instructions: 'x',
-      board: { id: 'repo::/r/BUGS', name: 'BUGS' }
+      board: { id: 'repo::/r/$(x) BUGS', name: 'BUGS' }
     })
     expect(text).toContain('Board workspace: BUGS')
-    expect(text).toContain('--worktree "id:repo::/r/BUGS" --workdir active')
+    expect(text).toContain("--worktree 'id:repo::/r/$(x) BUGS' --workdir active")
     expect(buildLeadSeedText({ repoPath: '/r', config: base, instructions: 'x' })).not.toContain(
       'Board workspace'
     )

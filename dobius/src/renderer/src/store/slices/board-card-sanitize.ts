@@ -66,7 +66,10 @@ export function sanitizeKindFields(
             agentKind: raw.agentKind,
             ...(isStr(raw.role) ? { role: raw.role } : {}),
             ...(raw.yolo === true ? { yolo: true } : {}),
-            ...(isStr(raw.accountId) ? { accountId: raw.accountId } : {})
+            ...(isStr(raw.accountId) ? { accountId: raw.accountId } : {}),
+            ...(isStr(raw.workdirPath) && raw.workdirPath.startsWith('/')
+              ? { workdirPath: raw.workdirPath }
+              : {})
           }
         : null
     case 'web':

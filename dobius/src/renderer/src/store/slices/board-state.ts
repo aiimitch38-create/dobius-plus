@@ -73,6 +73,8 @@ export type BoardCard = BoardCardBase &
         yolo?: boolean
         /** Managed account this console is pinned to (Claude/Codex); unset = Settings default. */
         accountId?: string
+        /** Folder the agent works in when it is not this Board's worktree; restarts `cd` back here. */
+        workdirPath?: string
       }
     // device: simulated viewport id (board-web/web-tile-devices); unset = fill the tile.
     // session: 'shared' browses with the signed-in browser profile; unset = private (incognito).

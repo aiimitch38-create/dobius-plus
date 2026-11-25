@@ -66,7 +66,7 @@ export function buildLeadSeedText(input: Omit<LeadSeedInput, 'homeDir'>): string
     ...(board
       ? [
           `- Board workspace: ${board.name} (id:${board.id}). Your console and your workers appear on its Board; you and your workers work in ${repoPath}.`,
-          `  Overrides \`--worktree active\` in the Card Loop: spawn workers with \`dobius board spawn-console --worktree "id:${board.id}" --workdir active ...\` and list consoles with \`dobius board consoles --worktree "id:${board.id}" --json\`.`
+          `  Overrides \`--worktree active\` in the Card Loop: spawn workers with \`dobius board spawn-console --worktree ${shellQuote(`id:${board.id}`)} --workdir active ...\` and list consoles with \`dobius board consoles --worktree ${shellQuote(`id:${board.id}`)} --json\`.`
         ]
       : []),
     '',

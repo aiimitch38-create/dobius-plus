@@ -309,7 +309,7 @@ export async function spawnBoardConsole(
     leadId: params.leadId,
     ...(params.taskId ? { taskId: params.taskId } : {}),
     ...(params.commandOverride ? { commandOverride: params.commandOverride } : {}),
-    ...(await consoleWorkdir(runtime, params.workdir, worktreeId)),
+    ...(await consoleWorkdir(runtime, params.workdir, worktree)),
     ...(params.replaceStaleCardIds && params.replaceStaleCardIds.length > 0
       ? { replaceStaleCardIds: params.replaceStaleCardIds }
       : {})

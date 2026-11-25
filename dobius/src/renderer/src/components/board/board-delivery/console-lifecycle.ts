@@ -4,6 +4,7 @@ import type { CloseTerminalTabOptions } from '@/components/terminal/terminal-tab
 import { translate } from '@/i18n/i18n'
 import { getAgentLabel } from '@/lib/agent-catalog'
 import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
+import { CLIENT_PLATFORM } from '@/lib/new-workspace'
 import { useAppStore } from '@/store'
 import { flushBoardPersistence, getBoard, type BoardCardOf } from '@/store/slices/board'
 import { bugFixClaudeArgs, isBugFixWorktreePath } from '../../../../../shared/bug-fix-agent-profile'
@@ -22,6 +23,7 @@ import { isShellProcessName } from '../console-card/console-card-status'
 import { resolvePinnedAgentCommand } from '../console-card/console-account-launch'
 import { markConsolePaused } from './board-pause'
 import { consoleTitleForTab } from '../board-route/console-agent-title'
+import { workdirLaunchCommand } from '../board-links/board-workdir-command'
 
 type Console = BoardCardOf<'console'>
 
@@ -219,11 +221,23 @@ function relaunchInNewTab(
   accountId: string | undefined,
   closeOldTab?: CloseTerminalTabOptions
 ): Promise<void> | null {
+  // Why every relaunch (restart, agent or account switch): a console spawned with
+  // --workdir must come back in that folder, not the Board's. Never for bug-fix.
+  const command =
+    card.workdirPath && CLIENT_PLATFORM !== 'win32' && !restrictedLaunchFor(worktreeId)
+      ? workdirLaunchCommand(
+          next,
+          card.workdirPath,
+          agentCommandOverride,
+          useAppStore.getState().settings?.agentCmdOverrides?.[next],
+          CLIENT_PLATFORM
+        )
+      : agentCommandOverride
   const launched = launchAgentInNewTab({
     agent: next,
     worktreeId,
     launchSource: 'unknown',
-    ...(agentCommandOverride ? { agentCommandOverride } : {}),
+    ...(command ? { agentCommandOverride: command } : {}),
     // Why explicit args: they replace the Settings default args entirely
     // ('' when a captured command already carries its own).
     ...(agentArgs !== undefined ? { agentArgs } : {})

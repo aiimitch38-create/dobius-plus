@@ -10,7 +10,8 @@ import { RpcDispatcher } from '../dispatcher'
 import {
   BOARD_CONSOLE_METHODS,
   MAX_BOARD_CONSOLE_PROMPT_BYTES,
-  spawnBoardConsole
+  spawnBoardConsole,
+  type SpawnBoardConsoleInput
 } from './board-consoles'
 
 const WT = 'wt-1'
@@ -667,7 +668,7 @@ describe('board.spawnConsole --workdir', () => {
     const runtime = {
       showManagedWorktree: vi.fn(async (selector: string) => {
         const id = selector.replace(/^id:/, '')
-        return { id, path: paths[id] }
+        return { id, path: paths[id], repoId: id === 'other' ? 'repo-2' : 'repo-1' }
       }),
       getUIState: () => ({ boardsByWorktree: {} }),
       notifyBoardSpawnConsole: emitClientEvent
@@ -703,6 +704,24 @@ describe('board.spawnConsole --workdir', () => {
     await expect(
       spawnBoardConsole(runtime, { ...baseSpawn, worktree: 'id:bugs', workdir: 'id:fix' })
     ).rejects.toThrow(/workdir_refused/)
+    expect(emitClientEvent).not.toHaveBeenCalled()
+  })
+
+  it('refuses a work folder from another repo, and an auto-fix Board', async () => {
+    const { runtime, emitClientEvent } = workdirRuntime({
+      bugs: '/r/BUGS',
+      other: '/x/OTHER',
+      fix: '/r/autofix-crash-1',
+      lead: '/r/LEAD'
+    })
+    const input = (worktree: string, workdir: string) =>
+      ({ ...baseSpawn, worktree, workdir }) as SpawnBoardConsoleInput
+    await expect(spawnBoardConsole(runtime, input('id:bugs', 'id:other'))).rejects.toThrow(
+      /same repo/
+    )
+    await expect(spawnBoardConsole(runtime, input('id:fix', 'id:lead'))).rejects.toThrow(
+      /workdir_refused/
+    )
     expect(emitClientEvent).not.toHaveBeenCalled()
   })
 })

@@ -12,17 +12,21 @@ export const MAX_BOARD_CONSOLE_PROMPT_BYTES = 64 * 1024
 export async function consoleWorkdir(
   runtime: Pick<DobiusRuntimeService, 'showManagedWorktree'>,
   workdir: string | undefined,
-  boardWorktreeId: string
+  board: { id: string; repoId: string; path: string }
 ): Promise<{ workdirPath?: string }> {
   if (!workdir) {
     return {}
   }
   const target = await runtime.showManagedWorktree(workdir)
-  if (isBugFixWorktreePath(target.path)) {
+  // Why same repo: the terminal runs on the Board's host; another repo may be remote (SSH).
+  if (target.repoId !== board.repoId) {
+    throw new Error('workdir_refused: the workdir must be a worktree of the same repo as the Board')
+  }
+  if (isBugFixWorktreePath(target.path) || isBugFixWorktreePath(board.path)) {
     // Why: auto-fix's restricted Claude is keyed on the Board folder; elsewhere it runs unrestricted.
     throw new Error('workdir_refused: bug auto-fix worktrees cannot be a console workdir')
   }
-  return target.id === boardWorktreeId ? {} : { workdirPath: target.path }
+  return target.id === board.id ? {} : { workdirPath: target.path }
 }
 
 export function readPromptFile(path: string): string {

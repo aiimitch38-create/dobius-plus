@@ -267,3 +267,20 @@ describe('restartConsoleAndWait (dobius board restart)', () => {
     )
   })
 })
+
+describe('restartConsole work folder', () => {
+  it('brings a --workdir console back in its folder on both restart paths', async () => {
+    restartConsole('wt', card({ workdirPath: '/r/LEAD' }))
+    await restartConsoleAndWait('wt', card({ workdirPath: '/r/LEAD' }))
+    for (const [args] of launchAgentInNewTab.mock.calls) {
+      expect(args.agentCommandOverride).toBe(`cd '/r/LEAD' && claude`)
+    }
+    expect(launchAgentInNewTab).toHaveBeenCalledTimes(2)
+  })
+
+  it('never adds the folder hop to a bug-fix console', () => {
+    worktrees = [{ id: 'wt', path: '/r/autofix-crash-1' }]
+    restartConsole('wt', card({ workdirPath: '/r/LEAD' }))
+    expect(launchAgentInNewTab.mock.calls[0][0].agentCommandOverride).toBe('claude')
+  })
+})

@@ -169,7 +169,8 @@ export function handleBoardSpawnConsoleEvent(
     ...BOARD_CONSOLE_SIZE,
     title: event.title,
     agentKind: agent,
-    role: event.role
+    role: event.role,
+    ...(event.workdirPath ? { workdirPath: event.workdirPath } : {})
   }
   if (result.tabId) {
     useAppStore.getState().addCard(worktreeId, { ...card, tabId: result.tabId })
