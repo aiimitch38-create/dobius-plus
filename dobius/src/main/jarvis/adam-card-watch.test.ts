@@ -116,6 +116,62 @@ describe('AdamCardWatch', () => {
     expect(nudges[1]).toContain('card c2')
   })
 
+  it('keeps a stall that arrives while a nudge is in flight', async () => {
+    let release: (ok: boolean) => void = () => undefined
+    watch = new AdamCardWatch({
+      cards: () => cards,
+      thresholdMinutes: () => 30,
+      enabled: () => true,
+      isBusy: () => false,
+      alert: (batch) => alerts.push(...batch),
+      nudge: (text) => {
+        nudges.push(text)
+        return nudges.length === 1
+          ? new Promise<boolean>((resolve) => (release = resolve))
+          : Promise.resolve(true)
+      },
+      now: () => now
+    })
+    now = T0 + 31 * MIN
+    const first = watch.check()
+    cards = [...cards, card({ id: 'c2', updatedAt: T0 + MIN })]
+    now = T0 + 32 * MIN
+    await watch.check()
+    release(true)
+    await first
+    now = T0 + 31 * MIN + CARD_NUDGE_EVERY_MS
+    await watch.check()
+    expect(nudges).toHaveLength(2)
+    expect(nudges[1]).toContain('card c2')
+    expect(nudges[1]).not.toContain('card c1')
+  })
+
+  it('retries a failed nudge in the next window, not every check', async () => {
+    let ok = false
+    watch = new AdamCardWatch({
+      cards: () => cards,
+      thresholdMinutes: () => 30,
+      enabled: () => true,
+      isBusy: () => false,
+      alert: (batch) => alerts.push(...batch),
+      nudge: async (text) => {
+        nudges.push(text)
+        return ok
+      },
+      now: () => now
+    })
+    now = T0 + 31 * MIN
+    await watch.check()
+    now = T0 + 32 * MIN
+    await watch.check()
+    expect(nudges).toHaveLength(1)
+    ok = true
+    now = T0 + 31 * MIN + CARD_NUDGE_EVERY_MS
+    await watch.check()
+    expect(nudges).toHaveLength(2)
+    expect(nudges[1]).toContain('card c1')
+  })
+
   it('alerts again after the card moves and stalls anew', async () => {
     now = T0 + 31 * MIN
     await watch.check()

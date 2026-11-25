@@ -171,12 +171,14 @@ export class AdamCardWatch {
     ) {
       return
     }
-    const batch = this.pending
+    // Why a copy: a check during the await pushes new stalls into this.pending.
+    const batch = [...this.pending]
     this.nudging = true
     try {
       const delivered = await this.deps.nudge(nudgeText(batch)).catch(() => false)
+      // Why on failure too: an unreachable ADAM is retried once per window, not every check.
+      this.lastNudgeAt = now
       if (delivered) {
-        this.lastNudgeAt = now
         this.pending = this.pending.filter((alert) => !batch.includes(alert))
       }
     } finally {

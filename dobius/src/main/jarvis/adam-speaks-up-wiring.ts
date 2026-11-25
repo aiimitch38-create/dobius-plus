@@ -28,7 +28,6 @@ import { createBriefDayStore, createVerifiedHandleStore } from './adam-speaks-up
 import { AdamNotifier, setAdamNotifier } from './adam-notify'
 import { AdamStaleWatch, type StaleAlert } from './adam-stale-watch'
 import { AdamCardWatch, type CardAlert } from './adam-card-watch'
-import { ADAM_BUSY_TEXT, ADAM_COMPACTING_TEXT } from './adam-conversation'
 import { vertexTaskStore } from '../vertex/vertex-task-store'
 import type { AdamThreadStore } from './adam-thread-store'
 import { sendLiveReport } from './live-voice-ipc'
@@ -100,7 +99,8 @@ function cardsToCarson(alerts: CardAlert[], thread: () => AdamThreadStore): void
       .append({ ...row, conductor: true })
       .catch((error) => console.warn('ADAM card alert row could not be saved:', error))
   }
-  const body = alerts.length === 1 ? alerts[0].display : `${alerts.length} Kanban cards look stalled.`
+  const body =
+    alerts.length === 1 ? alerts[0].display : `${alerts.length} Kanban cards look stalled.`
   showAdamNotification('ADAM: stalled work', body)
 }
 
@@ -178,7 +178,9 @@ export function startAdamSpeaksUp(
   const settings = (): ReturnType<typeof resolveSpeaksUpSettings> =>
     resolveSpeaksUpSettings(store.getSettings().voice)
   // Why: the 7.16 verified own number may be texted without a separate Touch ID approval.
-  setVerifiedSelfHandleSource(() => (briefHandleVerifier().isVerified() ? conductorImessageHandle() : null))
+  setVerifiedSelfHandleSource(() =>
+    briefHandleVerifier().isVerified() ? conductorImessageHandle() : null
+  )
   setAdamNotifier(
     new AdamNotifier({
       enabled: () => settings().tapOnShoulder,
@@ -216,10 +218,7 @@ export function startAdamSpeaksUp(
     alert: (alerts) => cardsToCarson(alerts, thread),
     nudge: async (text) => {
       const result = await adam.ask(text, { source: 'schedule', said: 'Card watch' })
-      return !(
-        result.kind === 'error' &&
-        (result.text === ADAM_BUSY_TEXT || result.text === ADAM_COMPACTING_TEXT)
-      )
+      return result.kind === 'answer' || result.kind === 'job'
     }
   })
   unref(
