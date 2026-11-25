@@ -14,6 +14,7 @@ import {
 import { BOARD_ZOOM_EVENT } from '../board-zoom-event'
 import { BOARD_USER_PAN_EVENT } from './board-pan-event'
 import { isBoardShortcutBlockedTarget } from '../board-chrome/board-tools'
+import { useBoardPointerGesture } from './use-board-pointer-gesture'
 
 type BoardZoomDirection = 'in' | 'out' | 'reset'
 
@@ -90,7 +91,11 @@ export function BoardCanvas({
   viewportRef.current = viewport
   const onChangeRef = useRef(onViewportChange)
   onChangeRef.current = onViewportChange
-  const dragRef = useRef<{ pointerId: number; lastX: number; lastY: number } | null>(null)
+  const dragRef = useBoardPointerGesture<{ pointerId: number; lastX: number; lastY: number }>(
+    () => {
+      containerRef.current?.removeAttribute('data-board-panning')
+    }
+  )
 
   useEffect(() => {
     const element = containerRef.current
@@ -194,9 +199,26 @@ export function BoardCanvas({
 
   // Why: the selection box is drawn straight into its node (no React state), so
   // a marquee drag never re-renders the canvas or the cards under it.
-  const marqueeRef = useRef<{ pointerId: number; start: BoardPoint; additive: boolean } | null>(
-    null
-  )
+  const marqueeRef = useBoardPointerGesture<{
+    pointerId: number
+    start: BoardPoint
+    additive: boolean
+  }>((box, release) => {
+    paintMarquee(null)
+    const element = containerRef.current
+    // Capture loss/cancellation must not commit a partial selection.
+    if (!release || !element || !rightDragExceededThresholdRef.current) {
+      return
+    }
+    const local = localPoint(element, release.clientX, release.clientY)
+    const screen = marqueeBox(box.start, local)
+    const v = viewportRef.current
+    const topLeft = screenToWorld({ x: screen.x, y: screen.y }, v)
+    onMarquee?.(
+      { x: topLeft.x, y: topLeft.y, w: screen.w / v.zoom, h: screen.h / v.zoom },
+      box.additive
+    )
+  })
   const marqueeElRef = useRef<HTMLDivElement>(null)
   // Right-click drives both the marquee (on real movement) and the native
   // contextmenu (on a plain click). This flag, set once the drag clears a
@@ -298,36 +320,9 @@ export function BoardCanvas({
     onChangeRef.current(panViewport(viewportRef.current, dx, dy))
   }
 
-  const endDrag = (event: React.PointerEvent<HTMLDivElement>): void => {
-    const box = marqueeRef.current
-    if (box && box.pointerId === event.pointerId) {
-      marqueeRef.current = null
-      paintMarquee(null)
-      // Below the drag threshold, this was a plain right-click: leave
-      // rightDragExceededThresholdRef false so the contextmenu event (which
-      // fires right after this) opens the menu as usual.
-      if (!rightDragExceededThresholdRef.current) {
-        return
-      }
-      const local = localPoint(event.currentTarget, event.clientX, event.clientY)
-      const screen = marqueeBox(box.start, local)
-      const v = viewportRef.current
-      const topLeft = screenToWorld({ x: screen.x, y: screen.y }, v)
-      onMarquee?.(
-        { x: topLeft.x, y: topLeft.y, w: screen.w / v.zoom, h: screen.h / v.zoom },
-        box.additive
-      )
-      return
-    }
-    if (dragRef.current?.pointerId === event.pointerId) {
-      dragRef.current = null
-      event.currentTarget.removeAttribute('data-board-panning')
-    }
-  }
-
   const handleContextMenu = (event: React.MouseEvent<HTMLDivElement>): void => {
     // A right-click that turned into a real marquee drag already selected via
-    // onMarquee in endDrag — suppress the menu instead of opening it on top.
+    // onMarquee on release — suppress the menu instead of opening it on top.
     if (rightDragExceededThresholdRef.current) {
       rightDragExceededThresholdRef.current = false
       event.preventDefault()
@@ -365,8 +360,6 @@ export function BoardCanvas({
       onPointerDownCapture={handlePointerDownCapture}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
-      onPointerUp={endDrag}
-      onPointerCancel={endDrag}
       onPointerLeave={onEmptyPointerMove ? () => onEmptyPointerMove(null) : undefined}
       onContextMenu={handleContextMenu}
     >
