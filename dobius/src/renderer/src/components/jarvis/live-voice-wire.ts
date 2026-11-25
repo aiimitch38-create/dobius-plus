@@ -152,10 +152,14 @@ export function adamSaysNoteEvent(message: string): string {
 export const ADAM_SAYS_INSTRUCTION =
   'Tell Carson your latest message from your notes, briefly and in the first person, keeping its words.'
 
-export function adamSaysSayNowEvent(): string {
+/** The fixed sentence for an answer the "word for word" setting covers. */
+export const ADAM_SAYS_VERBATIM_INSTRUCTION =
+  'Tell Carson your latest message from your notes exactly as written, word for word, in the first person.'
+
+export function adamSaysSayNowEvent(verbatim = false): string {
   return JSON.stringify({
     type: LIVE_EVENT.instructions,
-    content: ADAM_SAYS_INSTRUCTION,
+    content: verbatim ? ADAM_SAYS_VERBATIM_INSTRUCTION : ADAM_SAYS_INSTRUCTION,
     delegation_id: null
   })
 }

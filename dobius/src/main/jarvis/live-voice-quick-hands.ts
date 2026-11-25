@@ -16,6 +16,14 @@ import {
 } from './live-voice-library-hand'
 import { matchTerminals, whichOneQuestion, type QuickTerminal } from './live-voice-terminal-target'
 import { lastOutputLine, looksSecret, shortForSpeech } from './live-voice-terminal-text'
+import type { ConductorJob } from './adam-conductor-types'
+import {
+  canYouSeeTarget,
+  isRollCall,
+  projectListTarget,
+  rollCallAnswer,
+  terminalsInProject
+} from './live-voice-roll-call'
 
 export type { QuickTerminal } from './live-voice-terminal-target'
 export { lastSpokenLine, looksSecret } from './live-voice-terminal-text'
@@ -43,10 +51,13 @@ export type QuickHandsDeps = {
    * null when the library is off, not indexed yet, or cannot be read.
    */
   searchLibrary?: (query: string, everyWord: boolean) => Promise<LibraryHit[] | null>
+  /** The conductor's tracked jobs (name and status only), for a roll call. */
+  jobs?: () => Promise<readonly ConductorJob[]>
 }
 
 export type QuickIntent =
-  | { hand: 'list-terminals' }
+  | { hand: 'list-terminals'; project?: string }
+  | { hand: 'roll-call' }
   | { hand: 'type'; text: string; target: string }
   | { hand: 'read-terminal'; target: string; exact: boolean }
   | { hand: 'usage'; today: boolean }
@@ -242,6 +253,18 @@ export function matchQuickHand(request: string): QuickIntent | null {
   if (LIST_PATTERNS.some((pattern) => pattern.test(text))) {
     return { hand: 'list-terminals' }
   }
+  const project = projectListTarget(text)
+  if (project) {
+    return { hand: 'list-terminals', project }
+  }
+  if (isRollCall(text)) {
+    return { hand: 'roll-call' }
+  }
+  const seen = canYouSeeTarget(text)
+  const seenTarget = seen ? cleanTarget(seen) : null
+  if (seenTarget) {
+    return { hand: 'read-terminal', target: seenTarget, exact: false }
+  }
   if (USAGE_WORDS.test(text) && USAGE_PATTERNS.some((pattern) => pattern.test(text))) {
     return { hand: 'usage', today: /\btoday\b/.test(text) }
   }
@@ -304,9 +327,15 @@ async function runIntent(
 ): Promise<Said | { speak: string; ask: QuickAsk; record?: undefined } | null> {
   switch (intent.hand) {
     case 'list-terminals': {
-      const { terminals, truncated } = await deps.listTerminals()
+      const list = await deps.listTerminals()
       if (!isCurrent()) {
         return CANCELLED
+      }
+      // Why null on no match: a misheard project name ("Epoxia") is ADAM's to sort out.
+      const terminals = intent.project ? terminalsInProject(list.terminals, intent.project) : list.terminals
+      const truncated = list.truncated
+      if (intent.project && terminals.length === 0) {
+        return null
       }
       if (terminals.length === 0) {
         return 'No terminals are open.'
@@ -338,6 +367,16 @@ async function runIntent(
       }
       const question = whichOneQuestion(hits)
       return question ? { speak: question, ask: { intent, candidates: hits } } : null
+    }
+    case 'roll-call': {
+      if (!deps.jobs) {
+        return null
+      }
+      const [jobs, list] = await Promise.all([deps.jobs(), deps.listTerminals().catch(() => null)])
+      if (!isCurrent()) {
+        return CANCELLED
+      }
+      return rollCallAnswer(jobs, list && !list.truncated ? list.terminals.length : null)
     }
     case 'usage': {
       const usage = deps.weekUsage ? await deps.weekUsage() : null

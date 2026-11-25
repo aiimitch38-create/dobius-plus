@@ -222,12 +222,16 @@ export type LiveVoiceNotice =
       urgent?: boolean
       /** ADAM's answer to a request whose call leg dropped; held to the answer's own cap. */
       answer?: boolean
+      /** The answer must be said word for word (the "Read ADAM's facts word for word" setting). */
+      verbatim?: boolean
     }
 
 /** Session events the window reports to main's spend meter. */
 export type LiveVoiceSessionReport = {
   type: 'paused' | 'resumed' | 'closed'
   callToken: string
+  /** On `closed`: the window is reconnecting this call, so ADAM's turn is kept. */
+  reconnecting?: boolean
 }
 
 /** ElevenLabs key status sent to Settings; the key itself never is (#24). */

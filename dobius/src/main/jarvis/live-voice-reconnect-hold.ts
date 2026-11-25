@@ -10,7 +10,7 @@ export const LIVE_RECONNECT_GRACE_MS = 30_000
  */
 export class LiveReconnectHold {
   private timer: ReturnType<typeof setTimeout> | null = null
-  private held: { ownerId: number; text: string } | null = null
+  private held: { ownerId: number; text: string; verbatim: boolean } | null = null
 
   constructor(
     private readonly notify: (notice: LiveVoiceNotice) => void,
@@ -40,8 +40,15 @@ export class LiveReconnectHold {
   }
 
   /** ADAM answered after his leg dropped. Why the countdown stays: it drops this if no leg comes back. */
-  hold(ownerId: number, text: string): void {
-    this.held = text ? { ownerId, text } : null
+  hold(ownerId: number, text: string, verbatim: boolean): void {
+    this.held = text ? { ownerId, text, verbatim } : null
+  }
+
+  /** Stop or hang-up: a held answer for this window is never said. */
+  drop(ownerId: number): void {
+    if (this.held?.ownerId === ownerId) {
+      this.held = null
+    }
   }
 
   /** Says the held answer on the current leg, once. */
@@ -49,10 +56,10 @@ export class LiveReconnectHold {
     if (this.held === null || this.held.ownerId !== currentOwnerId) {
       return
     }
-    const { text } = this.held
+    const { text, verbatim } = this.held
     this.held = null
     this.log('reconnect', 'ADAM answer kept across a reconnect')
-    this.notify({ kind: 'adam-says', text, answer: true })
+    this.notify({ kind: 'adam-says', text, answer: true, ...(verbatim ? { verbatim } : {}) })
   }
 
   private clear(): void {

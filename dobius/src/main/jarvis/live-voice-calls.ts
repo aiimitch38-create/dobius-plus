@@ -159,7 +159,8 @@ export class LiveVoiceCalls {
     } else if (type === 'resumed') {
       this.deps.meter.setStandby(false)
     } else if (type === 'closed') {
-      this.callEnded(ownerId)
+      // Why only on the window's word: a leg it is about to replace keeps ADAM working.
+      this.callEnded(ownerId, (event as { reconnecting?: unknown }).reconnecting === true)
     } else {
       return false
     }
@@ -167,7 +168,7 @@ export class LiveVoiceCalls {
   }
 
   /** The call is over (hung up, dropped, or its window closed). */
-  callEnded(ownerId: number): void {
+  callEnded(ownerId: number, reconnecting = false): void {
     if (ownerId !== this.ownerId) {
       return
     }
@@ -178,12 +179,12 @@ export class LiveVoiceCalls {
     }
     this.deps.meter.stop()
     const current = this.delegation
-    if (current?.ownerId !== ownerId) {
+    if (!reconnecting || current?.ownerId !== ownerId) {
       this.cancelDelegation(ownerId)
       return
     }
-    // Why not cancel now: a drop is usually followed by a reconnect from the
-    // same window. A hang-up cancels on its own (jarvis:liveCancel) first.
+    // Why not cancel now: the window said it is reconnecting this call. A
+    // hang-up, window loss or new window cancels at once.
     this.stopGeneration += 1
     this.quickTurns?.dropPending()
     this.reconnectHold.keep(
@@ -285,7 +286,8 @@ export class LiveVoiceCalls {
         // The leg that asked dropped while ADAM worked. Same window: keep the
         // answer for the leg that replaced it (or the one still connecting).
         if (result.kind !== 'cancelled') {
-          this.reconnectHold.hold(ownerId, speakableReply(result.text))
+          const verbatim = this.deps.wordForWord?.() === true
+          this.reconnectHold.hold(ownerId, speakableReply(result.text), verbatim)
           this.reconnectHold.flush(this.ownerId)
         }
         return { ok: true, kind: 'cancelled', speak: '' }
@@ -312,6 +314,7 @@ export class LiveVoiceCalls {
   /** Carson said stop, or the call ended: drop ADAM's work for this call only. */
   cancelDelegation(ownerId: number): boolean {
     const current = this.delegation
+    this.reconnectHold.drop(ownerId)
     const ownsAdamTurn = current !== null && current.ownerId === ownerId
     if (!ownsAdamTurn && ownerId !== this.ownerId) {
       return false

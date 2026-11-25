@@ -364,7 +364,10 @@ export function registerLiveVoiceIpc(store: Store, deps: LiveVoiceIpcDeps): void
 
   ipcMain.removeHandler('jarvis:liveCancel')
   ipcMain.handle('jarvis:liveCancel', (event, payload: unknown) => {
-    const ownerId = liveOwnerId(deps, event, payload)
+    // Why the sender alone between legs: a hang-up while reconnecting has no
+    // call token yet, and ADAM's kept turn must still stop at once.
+    const between = activeLiveSession === null ? deps.trustedSender(event) : null
+    const ownerId = liveOwnerId(deps, event, payload) ?? between?.id ?? null
     return { ok: ownerId !== null && calls.cancelDelegation(ownerId) }
   })
 

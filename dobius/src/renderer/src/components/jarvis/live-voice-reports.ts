@@ -28,6 +28,10 @@ import {
 
 // Why a cap: main rate-limits ADAM's taps; this only bounds a burst held through noise.
 const ADAM_SAYS_HELD_MAX = 4
+// Why 2 minutes: an answer kept from a dropped leg is said soon or not at all.
+export const LIVE_HELD_ANSWER_MAX_MS = 120_000
+
+type HeldSay = { text: string; answer: boolean; verbatim: boolean; at: number }
 
 const isProgress = (update: ConductorSpoken): boolean =>
   update.event === 'started' || update.event === 'progress'
@@ -50,7 +54,7 @@ const isProgress = (update: ConductorSpoken): boolean =>
 export class LiveVoiceReportingCall extends LiveVoiceCall {
   private reports: ConductorSpoken[] = []
   /** ADAM's own messages (`dobius adam notify`), said with the reports once quiet. */
-  private adamSays: string[] = []
+  private adamSays: HeldSay[] = []
   private quietSince: number | null = null
   private lastHeardInputAt = Number.NEGATIVE_INFINITY
   private lastProgressAt = Number.NEGATIVE_INFINITY
@@ -91,7 +95,7 @@ export class LiveVoiceReportingCall extends LiveVoiceCall {
       return
     }
     if (notice.kind === 'adam-says') {
-      this.holdAdamSays(notice.text, notice.answer === true)
+      this.holdAdamSays(notice.text, notice.answer === true, notice.verbatim === true)
       return
     }
     if (notice.kind !== 'report') {
@@ -124,13 +128,23 @@ export class LiveVoiceReportingCall extends LiveVoiceCall {
     this.progressNotes.reset()
   }
 
-  private holdAdamSays(text: unknown, answer = false): void {
+  protected override dropHeldAnswers(): void {
+    this.adamSays = this.adamSays.filter((say) => !say.answer)
+  }
+
+  private holdAdamSays(text: unknown, answer = false, verbatim = false): void {
     if (!this.active || typeof text !== 'string' || !text.trim()) {
       return
     }
     // Why a larger cap for an answer: main already fitted it to be spoken.
     const cap = answer ? LIVE_COMMENTARY_MAX_CHARS : ADAM_NOTIFY_MAX_CHARS
-    this.adamSays = [...this.adamSays, text.trim().slice(0, cap)].slice(-ADAM_SAYS_HELD_MAX)
+    const say = {
+      text: text.trim().slice(0, cap),
+      answer,
+      verbatim: answer && verbatim,
+      at: this.now()
+    }
+    this.adamSays = [...this.adamSays, say].slice(-ADAM_SAYS_HELD_MAX)
     if (this.timer === null) {
       this.watch()
     }
@@ -197,13 +211,16 @@ export class LiveVoiceReportingCall extends LiveVoiceCall {
   }
 
   private sayHeld(): void {
-    const adamSays = this.adamSays
+    const now = this.now()
+    const adamSays = this.adamSays.filter(
+      (say) => !say.answer || now - say.at <= LIVE_HELD_ANSWER_MAX_MS
+    )
     this.adamSays = []
-    for (const message of adamSays) {
-      this.send(adamSaysNoteEvent(message))
+    for (const say of adamSays) {
+      this.send(adamSaysNoteEvent(say.text))
     }
     if (adamSays.length > 0) {
-      this.send(adamSaysSayNowEvent())
+      this.send(adamSaysSayNowEvent(adamSays.some((say) => say.verbatim)))
     }
     const important = this.reports.some((update) => !isProgress(update))
     // Why checked again: Carson may have spoken, or a line been said, while these waited.

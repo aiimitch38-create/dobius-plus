@@ -526,7 +526,7 @@ describe('delegation round trip', () => {
     calls.callStarted(7)
     const answer = calls.delegate(7, { request: 'long job' })
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
-    calls.report(7, { type: 'closed' })
+    calls.report(7, { type: 'closed', reconnecting: true })
     expect(cancelAdam).not.toHaveBeenCalled()
     calls.callStarted(7)
     pending?.resolve({ kind: 'answer', text: '**Sent** it to Elena.' })
@@ -540,7 +540,7 @@ describe('delegation round trip', () => {
     calls.callStarted(7)
     const answer = calls.delegate(7, { request: 'long job' })
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
-    calls.report(7, { type: 'closed' })
+    calls.report(7, { type: 'closed', reconnecting: true })
     pending?.resolve({ kind: 'answer', text: 'Done.' })
     await answer
     expect(notices.filter((notice) => notice.kind === 'adam-says')).toEqual([])
@@ -556,12 +556,58 @@ describe('delegation round trip', () => {
       calls.callStarted(7)
       void calls.delegate(7, { request: 'long job' })
       await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
-      calls.report(7, { type: 'closed' })
+      calls.report(7, { type: 'closed', reconnecting: true })
       vi.advanceTimersByTime(LIVE_RECONNECT_GRACE_MS + 1)
       expect(cancelAdam).toHaveBeenCalledTimes(1)
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('a window closing (not reconnecting) cancels at once', async () => {
+    const calls = makeCalls()
+    calls.callStarted(7)
+    void calls.delegate(7, { request: 'long job' })
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+    calls.callEnded(7)
+    expect(cancelAdam).toHaveBeenCalledTimes(1)
+  })
+
+  it('a hang-up between legs cancels the kept turn at once', async () => {
+    const calls = makeCalls()
+    calls.callStarted(7)
+    void calls.delegate(7, { request: 'long job' })
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+    calls.report(7, { type: 'closed', reconnecting: true })
+    expect(calls.cancelDelegation(7)).toBe(true)
+    expect(cancelAdam).toHaveBeenCalledTimes(1)
+  })
+
+  it('a held answer keeps the word-for-word setting', async () => {
+    const calls = new LiveVoiceCalls({ ...depsFor(), wordForWord: () => true })
+    calls.callStarted(7)
+    const first = calls.delegate(7, { request: 'long job' })
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+    calls.report(7, { type: 'closed', reconnecting: true })
+    pending?.resolve({ kind: 'answer', text: 'Port 8421.' })
+    await first
+    calls.callStarted(7)
+    calls.tick()
+    expect(notices).toContainEqual({ kind: 'adam-says', text: 'Port 8421.', answer: true, verbatim: true })
+  })
+
+  it('stop drops an answer held between legs', async () => {
+    const calls = makeCalls()
+    calls.callStarted(7)
+    const first = calls.delegate(7, { request: 'long job' })
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+    calls.report(7, { type: 'closed', reconnecting: true })
+    pending?.resolve({ kind: 'answer', text: 'Done.' })
+    await first
+    calls.cancelDelegation(7)
+    calls.callStarted(7)
+    calls.tick()
+    expect(notices.filter((notice) => notice.kind === 'adam-says')).toEqual([])
   })
 
   it('does not cancel a turn the call did not start', () => {

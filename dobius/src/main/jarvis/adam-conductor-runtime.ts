@@ -83,6 +83,7 @@ export function trackedQuickHands(
 ): QuickHandsDeps {
   return {
     ...hands,
+    jobs: async () => (await conductor()?.jobs()) ?? [],
     typeInto: async (handle, text, isCurrent) => {
       try {
         await hands.typeInto(handle, text, isCurrent)

@@ -22,6 +22,10 @@ export type DelegationHost = {
   send: (data: string) => void
   /** Re-derives the shown state (thinking while work is pending). */
   settle: () => void
+  /** Carson said stop (or hung up): answers still waiting to be said are dropped. */
+  stopped: () => void
+  /** A new request goes to ADAM: an older answer kept from a dropped leg is stale. */
+  requestStarted: () => void
 }
 
 /**
@@ -59,6 +63,9 @@ export class LiveDelegations {
    */
   cancel(spoken = false): void {
     this.epoch += 1
+    if (spoken) {
+      this.host.stopped()
+    }
     if (spoken || this.pending > 0) {
       this.host.link.cancel()
     }
@@ -105,12 +112,14 @@ export class LiveDelegations {
       // cancel ADAM's work, not reach ADAM as a new message.
       if (isStopIntent(request)) {
         this.epoch += 1
+        host.stopped()
         host.link.cancel()
         return
       }
       if (!isCurrent()) {
         return
       }
+      host.requestStarted()
       const result = await host.link.delegate(
         request,
         host.transcript.recentLines(),

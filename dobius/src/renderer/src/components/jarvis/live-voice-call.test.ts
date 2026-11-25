@@ -16,7 +16,12 @@ import {
   type LiveVoiceApi,
   type LiveVoiceSnapshot
 } from './live-voice-call-types'
-import { LIVE_DATA_CHANNEL, sayNowEvent, thinkingEvent } from './live-voice-wire'
+import {
+  ADAM_SAYS_VERBATIM_INSTRUCTION,
+  LIVE_DATA_CHANNEL,
+  sayNowEvent,
+  thinkingEvent
+} from './live-voice-wire'
 
 type Deferred<T> = { promise: Promise<T>; resolve: (value: T) => void }
 function deferred<T>(): Deferred<T> {
@@ -451,6 +456,25 @@ describe('conductor reports', () => {
     for (const instruction of ofType('session.instructions.append')) {
       expect(instruction).not.toMatch(/deploy|Ignore|notes>/)
     }
+  })
+
+  it('a kept answer is said word for word when asked, and a "stop" drops it unsaid', async () => {
+    const ofType = (type: string): string[] =>
+      peer()
+        .channel.sent.filter((event: { type?: string }) => event.type === type)
+        .map((event: { content?: unknown }) => String(event.content))
+    const call = makeCall()
+    await connected(call)
+    call.notice({ kind: 'adam-says', text: 'Port 8421.', answer: true, verbatim: true })
+    await vi.advanceTimersByTimeAsync(LIVE_REPORT_QUIET_MS * 2 + 600)
+    expect(ofType('session.instructions.append')).toEqual([ADAM_SAYS_VERBATIM_INSTRUCTION])
+
+    const second = makeCall()
+    await connected(second)
+    second.notice({ kind: 'adam-says', text: 'Old answer.', answer: true })
+    peer().channel.emit({ type: 'session.input_transcript.delta', delta: 'Stop.' })
+    await vi.advanceTimersByTimeAsync(LIVE_REPORT_QUIET_MS * 3)
+    expect(ofType('session.thinking.append').join(' ')).not.toContain('Old answer.')
   })
 
   it('restarts the quiet window on every transcript word, even with a silent mic', async () => {
