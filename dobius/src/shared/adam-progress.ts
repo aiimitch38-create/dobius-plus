@@ -4,6 +4,7 @@
 // picks the step; the window rebuilds the phrase from this table.
 
 export const ADAM_PROGRESS_PHRASES = {
+  thinking: 'ADAM is working on your reply',
   // Why spelled out: voices read a lowercase "dobius" as "Adobe-us".
   'dobius-command': 'ADAM is running a Dobius plus command',
   terminal: 'ADAM is running a terminal command',

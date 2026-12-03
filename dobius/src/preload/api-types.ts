@@ -1,3 +1,4 @@
+import type { AdamProgressStep } from '../shared/adam-progress'
 import type { BriefHandleResult, BriefHandleStatus } from '../shared/adam-speaks-up'
 import type { TextIntakeResult, TextIntakeView, TrackedContact } from '../shared/text-intake'
 import type { WhatsNewPayload, WhatsNewSection } from '../shared/whats-new'
@@ -3476,8 +3477,10 @@ export type PreloadApi = {
     /** Main could not save a row it wrote itself (a spoken turn). */
     onAdamThreadUnsaved: (callback: () => void) => () => void
     /** Whether Hermes is tidying (compacting) ADAM's context inside the running turn. */
-    adamStatusGet: () => Promise<{ compacting: boolean }>
-    onAdamStatus: (callback: (status: { compacting: boolean }) => void) => () => void
+    adamStatusGet: () => Promise<{ compacting: boolean; progress?: AdamProgressStep }>
+    onAdamStatus: (
+      callback: (status: { compacting: boolean; progress?: AdamProgressStep }) => void
+    ) => () => void
     /** Tells main which project is on screen, for turns that start there (the wake word). */
     reportLookingAt: (lookingAt: AdamLookingAt | null) => Promise<void>
     /** Every accepted ADAM turn, voice or typed: the words asked, then the reply. */

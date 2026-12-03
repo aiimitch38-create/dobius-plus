@@ -25,7 +25,7 @@ import {
   type BoardCommandHistoryCursor
 } from './board-command-history'
 import { onCommandBarPrefill } from './board-command-prefill'
-import { useAdamCompacting } from '../board-planner/adam-status'
+import { useAdamCompacting, useAdamProgress } from '../board-planner/adam-status'
 import { BoardThread, type BoardThreadMessage } from './BoardThread'
 import { BoardVoiceCaption } from './BoardVoiceCaption'
 
@@ -52,7 +52,8 @@ export type BoardCommandBarProps = {
 export function boardCommandBarStatus(
   voiceState: ReturnType<typeof getVoiceOrbPresentation>['state'],
   busy: boolean,
-  compacting = false
+  compacting = false,
+  progress: string | null = null
 ): string | null {
   if (voiceState === 'speaking') {
     return translate('board.commandBar.statusSpeaking', 'Speaking…')
@@ -60,6 +61,9 @@ export function boardCommandBarStatus(
   // Why before thinking: a compaction is the slow part of the turn, and says why he is quiet.
   if (compacting) {
     return translate('board.commandBar.statusCompacting', 'Tidying memory…')
+  }
+  if ((busy || voiceState === 'thinking') && progress) {
+    return progress
   }
   if (voiceState === 'thinking') {
     return translate('board.commandBar.statusThinking', 'Thinking…')
@@ -92,7 +96,8 @@ export function BoardCommandBar({
     () => getVoiceOrbPresentation().state
   )
   const compacting = useAdamCompacting()
-  const status = boardCommandBarStatus(voiceState, busy, compacting)
+  const progress = useAdamProgress()
+  const status = boardCommandBarStatus(voiceState, busy, compacting, progress)
   // Why: Esc folds the thread like the other board panels, but not while a menu
   // or dialog is stacked on top (that one takes the Esc).
   useEffect(() => {

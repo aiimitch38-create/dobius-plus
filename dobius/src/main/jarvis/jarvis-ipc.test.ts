@@ -53,7 +53,10 @@ vi.mock('electron', () => ({
     getPath: () => electron.userData
   },
   dialog: { showMessageBox: vi.fn(async () => ({ response: 0 })) },
-  BrowserWindow: { getFocusedWindow: () => electron.focused, getAllWindows: () => electron.windows },
+  BrowserWindow: {
+    getFocusedWindow: () => electron.focused,
+    getAllWindows: () => electron.windows
+  },
   globalShortcut: {
     register: (_accelerator: string, handler: () => void) => {
       electron.shortcutHandler = handler
@@ -237,10 +240,14 @@ describe('Adam Hermes voice routing', () => {
     // Why high: typed Board work gets ADAM's careful effort, calls the fast one.
     expect(adam.ask).toHaveBeenLastCalledWith(expect.stringContaining('typed question'), 'high')
     // A spoken turn carries the project that was on screen; the thread still shows only the words.
-    await electron.handlers
-      .get('jarvis:ask')
-      ?.(top, 'run the tests here', { project: 'pc', workspace: 'main', folder: '/code/pc' })
-    expect(String((adam.ask.mock.lastCall as unknown[] | undefined)?.[0])).toContain('"carson_is_looking_at":{"project":"pc"')
+    await electron.handlers.get('jarvis:ask')?.(top, 'run the tests here', {
+      project: 'pc',
+      workspace: 'main',
+      folder: '/code/pc'
+    })
+    expect(String((adam.ask.mock.lastCall as unknown[] | undefined)?.[0])).toContain(
+      '"carson_is_looking_at":{"project":"pc"'
+    )
     expect(
       main.webContents.send.mock.calls.findLast(
         ([channel, data]) => channel === 'jarvis:adam-turn' && data.phase === 'asked'
@@ -248,11 +255,15 @@ describe('Adam Hermes voice routing', () => {
     ).toBe('run the tests here')
     // The thread is kept in main: only the main window's top frame may add to it.
     const rowA = { id: 'a', role: 'user', text: 'hello' }
-    expect(await electron.handlers.get('jarvis:adamThreadAppend')?.({}, rowA)).toEqual({ ok: false })
+    expect(await electron.handlers.get('jarvis:adamThreadAppend')?.({}, rowA)).toEqual({
+      ok: false
+    })
     expect(await electron.handlers.get('jarvis:adamThreadAppend')?.(top, { id: 'x' })).toEqual({
       ok: false
     })
-    expect(await electron.handlers.get('jarvis:adamThreadAppend')?.(top, rowA)).toEqual({ ok: true })
+    expect(await electron.handlers.get('jarvis:adamThreadAppend')?.(top, rowA)).toEqual({
+      ok: true
+    })
     // Reading is for the main window's top frame too, and only that window is sent the thread.
     expect(await electron.handlers.get('jarvis:adamThreadGet')?.({})).toEqual([])
     const stored = (await electron.handlers.get('jarvis:adamThreadGet')?.(top)) as {
@@ -272,7 +283,8 @@ describe('Adam Hermes voice routing', () => {
     ])
     expect(stored.some((row) => row.text === 'typed question')).toBe(false)
     expect(
-      main.webContents.send.mock.calls.filter(([channel]) => channel === 'jarvis:adam-thread').length
+      main.webContents.send.mock.calls.filter(([channel]) => channel === 'jarvis:adam-thread')
+        .length
     ).toBeGreaterThan(0)
     // Another window of the app (a preview, a web tile host) is never sent the thread.
     expect(otherWindow.webContents.send).not.toHaveBeenCalled()
@@ -314,6 +326,39 @@ describe('Adam Hermes voice routing', () => {
 })
 
 describe('an explicit stop drops the waiting thread message', () => {
+  it('publishes tool progress to the main thread and clears it after the reply', async () => {
+    const { store } = fakeStore(true)
+    const main = fakeWindow()
+    const frame = { name: 'main' }
+    Object.assign(main.webContents, { mainFrame: frame, isDestroyed: () => false })
+    const top = { sender: main.webContents, senderFrame: frame }
+    await register(store, main)
+    let finish!: (result: { kind: 'answer'; text: string }) => void
+    adam.ask.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
+    )
+    const answer = electron.handlers.get('jarvis:askAdamText')?.(top, 'check files', 'thread')
+    await vi.waitFor(() => expect(adam.created).toHaveBeenCalled())
+    const options = adam.created.mock.calls[0][0] as { onProgress: (step: 'reading') => void }
+    options.onProgress('reading')
+    expect(main.webContents.send).toHaveBeenCalledWith('jarvis:adam-status', {
+      compacting: false,
+      progress: 'reading'
+    })
+    expect(await electron.handlers.get('jarvis:adamStatusGet')?.(top)).toMatchObject({
+      progress: 'reading'
+    })
+    expect(await electron.handlers.get('jarvis:adamStatusGet')?.({})).toEqual({ compacting: false })
+    finish({ kind: 'answer', text: 'Checked' })
+    await answer
+    expect(await electron.handlers.get('jarvis:adamStatusGet')?.(top)).toEqual({
+      compacting: false
+    })
+  })
+
   it('⌘T / cancelAsk during a compacting voice turn clears the slot and writes the not-sent row', async () => {
     const { store } = fakeStore(true)
     const main = fakeWindow()
@@ -611,7 +656,10 @@ describe('OpenAI Live session IPC', () => {
     const { window, contents } = liveWindow()
     writeFileSync(
       join(electron.userData, 'live-voice-meter.json'),
-      JSON.stringify({ version: 1, days: { [localDayKey(Date.now())]: { activeSec: 60 * 60 * 5, standbySec: 0 } } })
+      JSON.stringify({
+        version: 1,
+        days: { [localDayKey(Date.now())]: { activeSec: 60 * 60 * 5, standbySec: 0 } }
+      })
     )
     await register(liveStore({ liveVoiceDailyCapUsd: 15 }), window)
     expect(
@@ -629,7 +677,10 @@ describe('OpenAI Live session IPC', () => {
     const token = await callToken(contents)
     const other = liveWindow(99).contents
     expect(
-      await delegate({ sender: other, senderFrame: other.mainFrame }, { request: 'status?', callToken: token })
+      await delegate(
+        { sender: other, senderFrame: other.mainFrame },
+        { request: 'status?', callToken: token }
+      )
     ).toMatchObject({ ok: false })
     expect(await delegate(from(contents), { request: 'status?' })).toMatchObject({ ok: false })
     expect(await delegate(from(contents), { request: 'status?', callToken: token })).toEqual({
@@ -663,7 +714,10 @@ describe('OpenAI Live session IPC', () => {
 
     const { getActiveLiveSessionForTest } = await import('./jarvis-ipc')
     expect(
-      await handler('jarvis:liveSessionReport')(from(contents), { type: 'closed', callToken: token })
+      await handler('jarvis:liveSessionReport')(from(contents), {
+        type: 'closed',
+        callToken: token
+      })
     ).toEqual({ ok: true })
     expect(getActiveLiveSessionForTest()).toBeNull()
   })
@@ -770,7 +824,9 @@ describe('OpenAI Live session IPC', () => {
     live.create.mockResolvedValueOnce({ ok: true, answerSdp: 'v=0', sessionId: 's2' })
     const second = await callToken(contents)
     expect(second).not.toBe(first)
-    expect(await report(from(contents), { type: 'closed', callToken: first })).toEqual({ ok: false })
+    expect(await report(from(contents), { type: 'closed', callToken: first })).toEqual({
+      ok: false
+    })
     expect(await report(from(contents), { type: 'closed' })).toEqual({ ok: false })
     expect(getActiveLiveSessionForTest()).toEqual({ ownerId: 7, sessionId: 's2' })
   })
@@ -780,7 +836,9 @@ describe('OpenAI Live session IPC', () => {
     await register(liveStore({}), window)
     let onDisk = -1
     live.create.mockImplementationOnce(async () => {
-      const file = JSON.parse(readFileSync(join(electron.userData, 'live-voice-meter.json'), 'utf8'))
+      const file = JSON.parse(
+        readFileSync(join(electron.userData, 'live-voice-meter.json'), 'utf8')
+      )
       onDisk = file.days[localDayKey(Date.now())].activeSec
       return { ok: true, answerSdp: 'v=0', sessionId: 's1' }
     })
@@ -813,7 +871,9 @@ describe('OpenAI Live session IPC', () => {
     ]
     const notAllowed = { ok: false, error: expect.stringContaining('not allowed') }
     for (const event of strangers) {
-      expect(await handler('jarvis:proposeSelfEdit')(event, 'a.ts', 'x', 'd')).toMatchObject(notAllowed)
+      expect(await handler('jarvis:proposeSelfEdit')(event, 'a.ts', 'x', 'd')).toMatchObject(
+        notAllowed
+      )
       expect(await handler('jarvis:applySelfEdit')(event, 'id1')).toMatchObject(notAllowed)
       expect(await handler('jarvis:undoSelfEdit')(event, 'id1')).toMatchObject(notAllowed)
       expect(await handler('jarvis:discardSelfEdit')(event, 'id1')).toEqual({ ok: false })
@@ -828,11 +888,15 @@ describe('OpenAI Live session IPC', () => {
     // The review window may apply or discard what it shows, nothing else.
     const fromReview = { sender: review, senderFrame: review.mainFrame }
     expect(await handler('jarvis:applySelfEdit')(fromReview, 'id1')).not.toMatchObject(notAllowed)
-    expect(await handler('jarvis:proposeSelfEdit')(fromReview, 'a.ts', 'x', 'd')).toMatchObject(notAllowed)
+    expect(await handler('jarvis:proposeSelfEdit')(fromReview, 'a.ts', 'x', 'd')).toMatchObject(
+      notAllowed
+    )
     expect(await handler('jarvis:getElevenLabsKeyStatus')(from(contents))).toMatchObject({
       configured: false
     })
-    expect(await handler('jarvis:undoSelfEdit')(from(contents), 'id1')).not.toMatchObject(notAllowed)
+    expect(await handler('jarvis:undoSelfEdit')(from(contents), 'id1')).not.toMatchObject(
+      notAllowed
+    )
     selfEditWin.current = null
   })
 

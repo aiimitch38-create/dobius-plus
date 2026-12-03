@@ -151,7 +151,12 @@ describe('BoardCommandBar thread visibility', () => {
     act(() =>
       root.render(
         <TooltipProvider>
-          <BoardCommandBar {...props} messages={saved} draft="run the tests" onCommand={onCommand} />
+          <BoardCommandBar
+            {...props}
+            messages={saved}
+            draft="run the tests"
+            onCommand={onCommand}
+          />
         </TooltipProvider>
       )
     )
@@ -315,9 +320,9 @@ describe('BoardCommandBar thread visibility', () => {
     const send = (): HTMLButtonElement => container.querySelector('button[type="submit"]')!
     const submit = (): void =>
       act(() => {
-        container.querySelector('form')!.dispatchEvent(
-          new Event('submit', { bubbles: true, cancelable: true })
-        )
+        container
+          .querySelector('form')!
+          .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
       })
     draw('what is running?')
     expect(send().disabled).toBe(true)
@@ -331,6 +336,19 @@ describe('BoardCommandBar thread visibility', () => {
 })
 
 describe('BoardCommandBar status', () => {
+  it('shows current work only during a turn and prioritizes compaction and speaking', () => {
+    expect(boardCommandBarStatus('idle', true, false, 'ADAM is reading a file')).toBe(
+      'ADAM is reading a file'
+    )
+    expect(boardCommandBarStatus('idle', false, false, 'ADAM is reading a file')).toBeNull()
+    expect(boardCommandBarStatus('thinking', true, true, 'ADAM is reading a file')).toBe(
+      'Tidying memory…'
+    )
+    expect(boardCommandBarStatus('speaking', true, false, 'ADAM is reading a file')).toBe(
+      'Speaking…'
+    )
+  })
+
   const status = (): string => container.querySelector('[role="status"]')?.textContent ?? ''
   const draw = (busy: boolean): void =>
     act(() =>

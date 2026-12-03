@@ -11,6 +11,19 @@ class DobiusProfile(ProviderProfile):
     def create_client(self, **kwargs):
         return DobiusClient(**kwargs)
 
+    def build_api_kwargs_extras(self, *, reasoning_config=None, model=None, **context):
+        # Why: without this hook Hermes never hands the plugin an effort, so every
+        # turn ran at the route default whatever /reasoning or Dobius+ asked for.
+        # Why codex/ only: on claude/ an effort turns thinking on, and this
+        # plugin's chat bridge drops the signed thinking blocks a tool loop must
+        # replay. Claude keeps its old request until the bridge carries them.
+        if not reasoning_config or not str(model or "").startswith("codex/"):
+            return {}, {}
+        if reasoning_config.get("enabled") is False:
+            return {}, {"reasoning_effort": "none"}
+        effort = reasoning_config.get("effort")
+        return {}, ({"reasoning_effort": effort} if effort else {})
+
     def fetch_models(self, **kwargs):
         # These are routes, not promises of entitlement to a particular model.
         return ["codex/auto", "claude/auto"]

@@ -35,7 +35,7 @@ describe('progressStepOf', () => {
       'tidying'
     )
     expect(progressStepOf({ type: 'status.update', payload: { kind: 'compacted' } })).toBeNull()
-    expect(progressStepOf({ type: 'message.delta', payload: { text: 'hi' } })).toBeNull()
+    expect(progressStepOf({ type: 'message.delta', payload: { text: 'hi' } })).toBe('thinking')
     expect(progressStepOf({ type: 'tool.complete', payload: { name: 'terminal' } })).toBeNull()
   })
 

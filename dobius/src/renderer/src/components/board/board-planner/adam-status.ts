@@ -1,16 +1,20 @@
 import { useSyncExternalStore } from 'react'
+import { ADAM_PROGRESS_PHRASES, isAdamProgressStep } from '../../../../../shared/adam-progress'
 
 // Whether Hermes is tidying (compacting) ADAM's context inside his running turn.
 // Main sends every change; the first subscriber also asks once, for a window
 // that opened mid-compaction.
 
 let compacting = false
+let progress: string | null = null
 let started = false
 const listeners = new Set<() => void>()
 
-function set(next: boolean): void {
-  if (next !== compacting) {
+function set(next: boolean, step?: unknown): void {
+  const text = isAdamProgressStep(step) ? ADAM_PROGRESS_PHRASES[step] : null
+  if (next !== compacting || text !== progress) {
     compacting = next
+    progress = text
     for (const listener of listeners) {
       listener()
     }
@@ -26,10 +30,10 @@ function start(): void {
     return
   }
   started = true
-  jarvis.onAdamStatus((status) => set(status.compacting))
+  jarvis.onAdamStatus((status) => set(status.compacting, status.progress))
   void jarvis
     .adamStatusGet?.()
-    .then((status) => set(status.compacting))
+    .then((status) => set(status.compacting, status.progress))
     .catch(() => undefined)
 }
 
@@ -47,6 +51,10 @@ export function isAdamCompacting(): boolean {
 
 export function useAdamCompacting(): boolean {
   return useSyncExternalStore(subscribe, () => compacting)
+}
+
+export function useAdamProgress(): string | null {
+  return useSyncExternalStore(subscribe, () => progress)
 }
 
 /** Tests only: drive the state without the preload bridge. */

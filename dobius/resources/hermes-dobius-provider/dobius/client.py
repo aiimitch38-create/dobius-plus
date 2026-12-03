@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from .accounts import Account, read_claude, read_codex
 from .catalog import candidates, model_rejected, remember
 from .errors import account_failure
-from .wire import call_anthropic, call_responses
+from .wire import call_anthropic, call_responses, stream_responses
 
 
 class DobiusClient:
@@ -42,6 +42,15 @@ class DobiusClient:
         return Account(runtime["provider"], runtime["base_url"], runtime["api_key"]), requested, mode
 
     def create(self, *, model, messages, tools=None, stream=False, **kwargs):
+        response = self._create(model=model, messages=messages, tools=tools, stream=stream, **kwargs)
+        if stream:
+            return response
+        try:
+            return next(response)
+        finally:
+            response.close()
+
+    def _create(self, *, model, messages, tools=None, stream=False, **kwargs):
         if self.is_closed:
             raise RuntimeError("Dobius inference client is closed.")
         # Snapshot once per call: switching accounts cannot mix headers and token mid-request.
@@ -69,11 +78,16 @@ class DobiusClient:
             for index, selected in enumerate(models):
                 try:
                     if mode == "codex_responses":
-                        result = call_responses(client, account, selected, messages, tools, kwargs)
+                        if stream:
+                            result = yield from stream_responses(client, account, selected, messages, tools, kwargs)
+                        else:
+                            result = call_responses(client, account, selected, messages, tools, kwargs)
                     elif mode == "anthropic_messages":
                         result = call_anthropic(client, account, selected, messages, tools, kwargs)
                     else:
-                        result = client.chat.completions.create(model=selected, messages=messages, tools=tools, **kwargs)
+                        # Why pop: API routes keep their old request; only the account routes read the effort.
+                        plain = {k: v for k, v in kwargs.items() if k != "reasoning_effort"}
+                        result = client.chat.completions.create(model=selected, messages=messages, tools=tools, **plain)
                     if requested == "auto":
                         remember(account, selected, accepted=True)
                     break
@@ -83,10 +97,11 @@ class DobiusClient:
                     if requested != "auto" or index == len(models) - 1 or not model_rejected(error):
                         raise
             if stream:
-                # Same buffered streaming contract as Hermes's ACP adapter; no tool-call parsing from prose.
-                from agent.acp_openai_bridge import completion_to_stream_chunks
-                return completion_to_stream_chunks(result)
-            return result
+                if mode != "codex_responses":
+                    from agent.acp_openai_bridge import completion_to_stream_chunks
+                    yield from completion_to_stream_chunks(result)
+            else:
+                yield result
         except Exception as error:
             failure = account_failure(error)
             if failure:

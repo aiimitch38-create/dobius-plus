@@ -1,3 +1,4 @@
+import type { AdamProgressStep } from '../shared/adam-progress'
 import type { BoardCardActionReply, BoardCardActionRequest } from '../shared/board-card-actions'
 import type { TabSnoozeCliReply, TabSnoozeCliRequest } from '../shared/tab-snooze-cli'
 import type { BriefHandleResult, BriefHandleStatus } from '../shared/adam-speaks-up'
@@ -4770,11 +4771,15 @@ const api = {
       ipcRenderer.on('jarvis:adam-thread-unsaved', listener)
       return () => ipcRenderer.removeListener('jarvis:adam-thread-unsaved', listener)
     },
-    adamStatusGet: (): Promise<{ compacting: boolean }> =>
+    adamStatusGet: (): Promise<{ compacting: boolean; progress?: AdamProgressStep }> =>
       ipcRenderer.invoke('jarvis:adamStatusGet'),
-    onAdamStatus: (callback: (status: { compacting: boolean }) => void): (() => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, data: { compacting: boolean }): void =>
-        callback({ compacting: data?.compacting === true })
+    onAdamStatus: (
+      callback: (status: { compacting: boolean; progress?: AdamProgressStep }) => void
+    ): (() => void) => {
+      const listener = (
+        _event: Electron.IpcRendererEvent,
+        data: { compacting: boolean; progress?: AdamProgressStep }
+      ): void => callback({ compacting: data?.compacting === true })
       ipcRenderer.on('jarvis:adam-status', listener)
       return () => ipcRenderer.removeListener('jarvis:adam-status', listener)
     },

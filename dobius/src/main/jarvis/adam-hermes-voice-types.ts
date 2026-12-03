@@ -13,6 +13,7 @@ export type AdamHermesVoiceOptions = {
     onDisconnect: () => void
   ) => HermesRpc
   approve?: (command: string, description: string) => Promise<boolean>
+  /** Maximum silence between model/tool progress events, rather than total turn time. */
   turnTimeoutMs?: number
   /** Budget for one context compaction; Hermes' own ceiling is 600s by default. */
   compactionTimeoutMs?: number

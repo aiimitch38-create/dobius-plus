@@ -76,7 +76,8 @@ export class AdamHermesVoice {
   }
 
   /**
-   * Why two budgets: a compaction is one long summarizing call (2–3 minutes on
+   * The ordinary budget measures silence, not total work: tools and model
+   * output renew it. A compaction is one long summarizing call (2–3 minutes on
    * a full session) that ends the turn's progress until it commits. Cutting it
    * off saved nothing, so the next message compacted again, forever. While
    * Hermes says it is compacting, the turn gets the compaction budget; once
@@ -149,6 +150,10 @@ export class AdamHermesVoice {
       return
     }
     await this.effort.apply(this.rpc!, this.sessionId!, effort)
+    if (this.turn !== turn) {
+      return
+    }
+    this.armTimer(turn)
     await this.rpc!.request('prompt.submit', { session_id: this.sessionId, text })
   }
 
@@ -253,6 +258,23 @@ export class AdamHermesVoice {
       return
     }
     const payload = event.payload ?? {}
+    // Only this turn's work renews the deadline; unrelated status/heartbeats do not.
+    if (
+      !this.turn.compacting &&
+      [
+        'tool.start',
+        'tool.complete',
+        'tool.progress',
+        'tool.generating',
+        'subagent.start',
+        'subagent.complete',
+        'message.delta',
+        'thinking.delta',
+        'reasoning.delta'
+      ].includes(event.type)
+    ) {
+      this.armTimer(this.turn)
+    }
     const step = progressStepOf(event)
     if (step) {
       this.options.onProgress?.(step)
@@ -289,12 +311,14 @@ export class AdamHermesVoice {
       this.cancel()
     } else if (event.type === 'approval.request') {
       const turn = this.turn
+      clearTimeout(turn.timer)
       const approved =
         typeof payload.command === 'string' &&
         (await this.options
           .approve?.(payload.command, String(payload.description ?? ''))
           .catch(() => false))
       if (this.turn === turn && this.rpc === rpc) {
+        this.armTimer(turn)
         const choice = approved ? 'once' : 'deny'
         if (event.respond) {
           event.respond({ choice })

@@ -28,11 +28,38 @@ def reasoning(kwargs):
 
 
 def call_responses(client, account, model, messages, tools, kwargs):
+    events = _response_events(client, account, model, messages, tools, kwargs)
+    while True:
+        try:
+            next(events)
+        except StopIteration as done:
+            return done.value
+
+
+def stream_responses(client, account, model, messages, tools, kwargs):
+    from agent.acp_openai_bridge import completion_to_stream_chunks
+    response = yield from _response_events(client, account, model, messages, tools, kwargs, streaming=True)
+    yield from completion_to_stream_chunks(response)
+    return response
+
+
+def _delta_chunk(model, *, content=None, reasoning_content=None):
+    delta = SimpleNamespace(role="assistant", content=content, reasoning_content=reasoning_content,
+                            reasoning=None, tool_calls=None)
+    return SimpleNamespace(model=model, usage=None,
+                           choices=[SimpleNamespace(index=0, delta=delta, finish_reason=None)])
+
+
+def _response_events(client, account, model, messages, tools, kwargs, *, streaming=False):
     from agent.transports.codex import ResponsesApiTransport
     transport = ResponsesApiTransport()
     tool_choice = kwargs.get("tool_choice")
     if isinstance(tool_choice, dict) and tool_choice.get("type") == "function":
         tool_choice = {"type": "function", "name": tool_choice["function"]["name"]}
+    # Chat Completions rewrites Codex instructions to developer; Responses
+    # extracts only system. Preserve the composed profile prompt at this boundary.
+    if messages and messages[0].get("role") == "developer":
+        messages = [{**messages[0], "role": "system"}, *messages[1:]]
     native = transport.build_kwargs(
         model, messages, tools, base_url=account.base_url, provider=account.provider,
         is_codex_backend=account.provider == "openai-codex",
@@ -43,8 +70,16 @@ def call_responses(client, account, model, messages, tools, kwargs):
     # Codex subscription responses are SSE-only. Consume a completed response, never an arbitrary partial.
     final = None
     output_items = {}
+    text_parts = []
+    reasoning_parts = []
     with client.responses.create(**native, stream=True) as events:
         for event in events:
+            if streaming and event.type == "response.output_text.delta":
+                text_parts.append(event.delta)
+                yield _delta_chunk(model, content=event.delta)
+            elif streaming and event.type == "response.reasoning_summary_text.delta":
+                reasoning_parts.append(event.delta)
+                yield _delta_chunk(model, reasoning_content=event.delta)
             if event.type == "response.output_item.done":
                 output_items[event.output_index] = event.item
             if event.type in ("response.completed", "response.incomplete", "response.failed"):
@@ -67,6 +102,21 @@ def call_responses(client, account, model, messages, tools, kwargs):
     # A generic chat client has no native Responses continuation channel.
     if finish == "incomplete":
         raise RuntimeError("The selected model returned an incomplete response; retry the turn.")
+    # The terminal chunk owns tools/usage, but must not repeat text already streamed.
+    if text_parts:
+        streamed = "".join(text_parts)
+        content = message.content or ""
+        if content.startswith(streamed):
+            message.content = content[len(streamed):] or None
+        elif content.strip() == streamed.strip():
+            message.content = None
+        else:
+            raise RuntimeError("Dobius's completed model text disagrees with its stream.")
+    if reasoning_parts:
+        message.reasoning = None
+        if message.provider_data:
+            message.provider_data = {key: value for key, value in message.provider_data.items()
+                                     if key != "reasoning_content"}
     return completion(message, finish, model, usage_counts(final))
 
 

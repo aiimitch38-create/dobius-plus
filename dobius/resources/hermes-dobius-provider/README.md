@@ -80,7 +80,8 @@ providers still need live verification with the intended account. Other provider
 routes use their existing Hermes credentials, not arbitrary Dobius account stores.
 Bedrock and external-process/ACP transports need dedicated adapters.
 
-Responses are buffered before the adapter emits Hermes-compatible stream chunks,
-as in Hermes's ACP client; incremental token display is not yet implemented.
+Codex Responses text and reasoning summaries stream incrementally. Structured tools
+and the successful finish marker are emitted only after a completed response; a
+failed or truncated stream remains an error. Other provider routes remain buffered.
 Hermes still executes structured tool calls itself. Account changes can occur
 between tool iterations; native encrypted reasoning is not replayed across them.

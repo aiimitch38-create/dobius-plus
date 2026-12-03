@@ -1,6 +1,8 @@
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain } from 'electron'
 import { join } from 'node:path'
 import type { AdamLookingAt, JarvisAskResult } from '../../shared/speech-types'
+import type { AdamProgressStep } from '../../shared/adam-progress'
+import { AdamProgressThrottle } from './adam-progress'
 import {
   ADAM_THREAD_CHANNEL,
   ADAM_THREAD_UNSAVED_CHANNEL,
@@ -87,18 +89,34 @@ function getAdamThread(): AdamThreadStore {
 
 // Why kept here as well as sent: a window that opens mid-compaction asks for it.
 let adamCompacting = false
+let adamProgress: AdamProgressStep | null = null
+function publishAdamStatus(): void {
+  const host = jarvisHostWindow
+  if (host && !host.isDestroyed()) {
+    host.webContents.send(ADAM_STATUS_CHANNEL, {
+      compacting: adamCompacting,
+      ...(adamProgress ? { progress: adamProgress } : {})
+    })
+  }
+}
+const threadProgress = new AdamProgressThrottle({
+  send: (step) => {
+    adamProgress = step
+    publishAdamStatus()
+  }
+})
 
 function getAdamVoice(): AdamHermesVoice {
   if (!adamVoice) {
     adamVoice = new AdamHermesVoice({
       sessionFile: join(getUserDataRoot(), 'adam-voice-session.json'),
-      onProgress: sendLiveProgress,
+      onProgress: (step) => {
+        sendLiveProgress(step)
+        threadProgress.offer(step)
+      },
       onCompacting: (compacting) => {
         adamCompacting = compacting
-        const host = jarvisHostWindow
-        if (host && !host.isDestroyed()) {
-          host.webContents.send(ADAM_STATUS_CHANNEL, { compacting })
-        }
+        publishAdamStatus()
       },
       approve: async (command, description) => {
         app.focus({ steal: true })
@@ -130,7 +148,10 @@ let adamSpeaksUp: ReturnType<typeof startAdamSpeaksUp> | null = null
  * Board thread, a future live voice engine). One Hermes session, one turn at a
  * time, and every turn is sent to the window so it lands in the Board thread.
  */
-export function askAdam(text: string, options: AdamAskOptions): ReturnType<AdamConversation['ask']> {
+export function askAdam(
+  text: string,
+  options: AdamAskOptions
+): ReturnType<AdamConversation['ask']> {
   if (!adamConversation) {
     const broadcast = createBroadcastPort()
     adamConversation = new AdamConversation(
@@ -139,6 +160,11 @@ export function askAdam(text: string, options: AdamAskOptions): ReturnType<AdamC
         isCompacting: () => adamCompacting
       },
       async (event) => {
+        if (event.phase === 'asked' || event.phase === 'answered') {
+          threadProgress.reset()
+          adamProgress = event.phase === 'asked' ? 'thinking' : null
+          publishAdamStatus()
+        }
         // Spoken turns are in the thread before any window hears of the turn.
         const row = voiceTurnRow(event)
         if (row) {
@@ -224,7 +250,12 @@ export function registerJarvisIpcHandlers(
     cancelAdam: cancelAdamTurn,
     lookingAt: () => lastLookingAt,
     thread: getAdamThread,
-    quickHands: runtime ? trackedQuickHands(createRuntimeQuickHands(() => runtime), adamConductor) : undefined,
+    quickHands: runtime
+      ? trackedQuickHands(
+          createRuntimeQuickHands(() => runtime),
+          adamConductor
+        )
+      : undefined,
     conductorJobs: async () => (await adamConductor()?.jobs()) ?? []
   })
   startAdamIdleTidy({
@@ -234,9 +265,16 @@ export function registerJarvisIpcHandlers(
   })
   // Why once: the main window is recreated on macOS re-activation, and the
   // terminals ADAM is waiting on must stay tracked across that.
-  adamSpeaksUp ??= startAdamSpeaksUp(store, getAdamThread, { ask: askAdam, isBusy: isAdamBusy }, runtime)
+  adamSpeaksUp ??= startAdamSpeaksUp(
+    store,
+    getAdamThread,
+    { ask: askAdam, isBusy: isAdamBusy },
+    runtime
+  )
   if (runtime && !adamConductor()) {
-    startAdamConductor(store, runtime, getAdamThread, (notice) => adamSpeaksUp?.overnight.record(notice))
+    startAdamConductor(store, runtime, getAdamThread, (notice) =>
+      adamSpeaksUp?.overnight.record(notice)
+    )
   }
   setKitchenReporter((report) => {
     kitchenToCarson(report, getAdamThread)
@@ -245,8 +283,6 @@ export function registerJarvisIpcHandlers(
   wireWakeWordObservation(store, service)
   restorePersistedMode(store, service)
 }
-
-
 
 /** `not-saved`: the change is shown and kept in memory, but could not be written to disk. */
 async function saved(change: Promise<void>): Promise<{ ok: boolean; error?: 'not-saved' }> {
@@ -274,7 +310,9 @@ function registerHandlers(store: Store, service: JarvisService): void {
 
   ipcMain.removeHandler('jarvis:ask')
   ipcMain.handle('jarvis:ask', (event, utterance: string, lookingAt?: unknown) =>
-    trustedLiveSender(event) ? service.ask(utterance, lookingAtOf(lookingAt)) : ADAM_UNTRUSTED_SENDER
+    trustedLiveSender(event)
+      ? service.ask(utterance, lookingAtOf(lookingAt))
+      : ADAM_UNTRUSTED_SENDER
   )
 
   // ADAM's thread lives in main so every window shows the same rows and none can overwrite another's.
@@ -284,7 +322,8 @@ function registerHandlers(store: Store, service: JarvisService): void {
   )
   ipcMain.removeHandler('jarvis:adamStatusGet')
   ipcMain.handle('jarvis:adamStatusGet', (event) => ({
-    compacting: trustedLiveSender(event) ? adamCompacting : false
+    compacting: trustedLiveSender(event) ? adamCompacting : false,
+    ...(trustedLiveSender(event) && adamProgress ? { progress: adamProgress } : {})
   }))
   ipcMain.removeHandler('jarvis:adamThreadAppend')
   ipcMain.handle('jarvis:adamThreadAppend', async (event, raw: unknown) => {
@@ -348,14 +387,12 @@ function registerHandlers(store: Store, service: JarvisService): void {
   // Why a text-only ask: during a live conversation the AGENT speaks, so
   // service.ask() would talk over it with a second voice.
   ipcMain.removeHandler('jarvis:askAdamText')
-  ipcMain.handle(
-    'jarvis:askAdamText',
-    (event, utterance: string, source?: unknown) =>
-      trustedLiveSender(event)
-        ? // Why voice by default: the only caller without a source is the live voice agent's tool.
-          askAdam(typeof utterance === 'string' ? utterance : '', {
-            source: source === 'thread' ? 'thread' : 'voice'
-          })
-        : ADAM_UNTRUSTED_SENDER
+  ipcMain.handle('jarvis:askAdamText', (event, utterance: string, source?: unknown) =>
+    trustedLiveSender(event)
+      ? // Why voice by default: the only caller without a source is the live voice agent's tool.
+        askAdam(typeof utterance === 'string' ? utterance : '', {
+          source: source === 'thread' ? 'thread' : 'voice'
+        })
+      : ADAM_UNTRUSTED_SENDER
   )
 }

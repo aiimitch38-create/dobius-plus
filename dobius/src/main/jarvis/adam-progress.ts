@@ -58,6 +58,10 @@ function stepOfTool(payload: Record<string, unknown>): AdamProgressStep {
 export function progressStepOf(event: HermesDesktopEvent): AdamProgressStep | null {
   const payload = event.payload ?? {}
   switch (event.type) {
+    case 'message.delta':
+    case 'thinking.delta':
+    case 'reasoning.delta':
+      return 'thinking'
     case 'tool.start':
       return stepOfTool(payload)
     case 'subagent.start':
