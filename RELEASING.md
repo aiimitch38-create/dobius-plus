@@ -85,6 +85,39 @@ The output path above is for an Apple-silicon Mac (it is the path the retired sc
 
 Any failure before the swap leaves the installed app untouched and running.
 
+### Capacity helper foundation (installer integration pending)
+
+`scripts/install-space.py` is a read-only calculation helper. It is **not yet called by
+the installer** and does not protect a build or installation by itself. It uses the
+existing private monitor configuration's critical reserve and safety margin without
+changing that configuration, root enrollment, thresholds or live monitor state.
+
+Given a complete conservative staging estimate C, capacity A and total volume size T,
+the calculation requires:
+
+- Before staging: A >= C + max(criticalBytes, ceil(T * criticalFraction)) + safetyMarginBytes.
+- After staging: A >= max(criticalBytes, ceil(T * criticalFraction)) + safetyMarginBytes.
+
+The second sample already includes the stage's allocated space; it must not charge
+the copy twice. An unknown estimate before staging, unavailable/private-policy failure,
+invalid arithmetic or unavailable capacity explicitly refuses. No default candidate
+size, threshold override, purgeable-space credit or deletion is used. Capacity is
+sampled through an explicit local destination directory descriptor and is an observation,
+not an OS reservation or a claim that enrolled monitor roots are trusted/available.
+
+Tests use only the Python standard library and temporary fixtures under this worktree:
+
+```sh
+python3 -B -m unittest discover -s dobius/config/scripts -p test_install_space.py -v
+```
+
+Before connecting this helper to the installer, implement and test complete bounded
+candidate measurement, copy-expansion/metadata allowance, stage/source identity receipts,
+same-volume backup verification and revalidation before quit. Preserve existing installer
+locking, ancestry, manifest, atomic swap and paired rollback records. There is no new
+installer option or bypass. POSIX descriptor sampling is supported by this source slice;
+Windows capacity support, packaged tests and installed acceptance remain pending.
+
 ### Flags
 
 | Flag | Use it when |
