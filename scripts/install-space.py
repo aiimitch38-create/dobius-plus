@@ -7,6 +7,7 @@ refuses rather than inventing a bundle size or changing the enrolled policy.
 import argparse
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from fractions import Fraction
 import importlib.util
 import json
 import math
@@ -45,9 +46,13 @@ def evaluate_install_space(*, total_bytes, available_bytes, staging_bytes, polic
     if (not _integer(policy.get('criticalBytes'))
             or not _integer(policy.get('safetyMarginBytes'))
             or type(fraction) not in (int, float)
-            or not math.isfinite(fraction) or not 0 <= fraction <= 1):
+            or not 0 <= fraction <= 1 or not math.isfinite(fraction)):
         return {**result, 'reason': 'invalid_policy'}
-    reserve = max(policy['criticalBytes'], math.ceil(total_bytes * fraction))
+    # Use the policy's decimal representation so float multiplication cannot
+    # round a required fractional reserve down at large capacity boundaries.
+    ratio = Fraction(str(fraction))
+    fractional_reserve = (total_bytes * ratio.numerator + ratio.denominator - 1) // ratio.denominator
+    reserve = max(policy['criticalBytes'], fractional_reserve)
     minimum = reserve + policy['safetyMarginBytes']
     if minimum > MAX_INTEGER:
         return {**result, 'reason': 'invalid_policy'}

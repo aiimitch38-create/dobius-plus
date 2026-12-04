@@ -98,6 +98,10 @@ the calculation requires:
 - Before staging: A >= C + max(criticalBytes, ceil(T * criticalFraction)) + safetyMarginBytes.
 - After staging: A >= max(criticalBytes, ceil(T * criticalFraction)) + safetyMarginBytes.
 
+The helper interprets the validated fraction's decimal string representation exactly
+and takes the ceiling with integer arithmetic. Out-of-range integer fractions refuse
+before float conversion; policy values and the existing monitor logic are unchanged.
+
 The second sample already includes the stage's allocated space; it must not charge
 the copy twice. An unknown estimate before staging, unavailable/private-policy failure,
 invalid arithmetic or unavailable capacity explicitly refuses. No default candidate
