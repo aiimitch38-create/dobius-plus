@@ -18256,6 +18256,7 @@ export class DobiusRuntimeService {
       return []
     }
     const now = Date.now()
+    let hasUnsuccessfulScan = false
     const metaById = this.store.getAllWorktreeMeta() ?? {}
     const perRepoWorktrees = await Promise.all(
       this.store.getRepos().map(async (repo) => {
@@ -18286,6 +18287,8 @@ export class DobiusRuntimeService {
         const gitWorktrees = scan.worktrees
         if (scan.ok) {
           this.pruneLineageForMissingRepoWorktrees(repo, gitWorktrees)
+        } else {
+          hasUnsuccessfulScan = true
         }
         return gitWorktrees.map((gitWorktree) => {
           const worktreeId = `${repo.id}::${gitWorktree.path}`
@@ -18316,13 +18319,12 @@ export class DobiusRuntimeService {
       })
     )
     const worktrees = this.attachLineageToResolvedWorktrees(perRepoWorktrees.flat())
-    // Why: terminal polling can be frequent, but git worktree state is still
-    // allowed to change outside Dobius. A short TTL avoids shelling out on every
-    // read without pretending the cache is authoritative for long.
+    // Why: slow successful scans still need a short reuse window. Keep the
+    // original retry deadline for partial/fallback results.
     if (generation === this.resolvedWorktreeGeneration) {
       this.resolvedWorktreeCache = {
         worktrees,
-        expiresAt: now + RESOLVED_WORKTREE_CACHE_TTL_MS
+        expiresAt: (hasUnsuccessfulScan ? now : Date.now()) + RESOLVED_WORKTREE_CACHE_TTL_MS
       }
     }
     return worktrees

@@ -2225,6 +2225,203 @@ describe('DobiusRuntimeService', () => {
     expect(refreshSessionWorkspaceBriefMock).toHaveBeenCalledWith(createdWorktree.path)
   })
 
+  describe('resolved worktree cache expiry', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+      vi.setSystemTime(0)
+      vi.mocked(listWorktrees).mockClear()
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('reuses a slow successful scan until one second after completion', async () => {
+      const { runtimeStore } = createStaleRuntimeWorktreeStore(TEST_WORKTREE_ID, {
+        instanceId: 'cache-worktree-instance'
+      })
+      const runtime = new DobiusRuntimeService(runtimeStore as never)
+      const scan = deferred<typeof MOCK_GIT_WORKTREES>()
+      vi.mocked(listWorktrees)
+        .mockReturnValueOnce(scan.promise)
+        .mockResolvedValueOnce([{ ...MOCK_GIT_WORKTREES[0], branch: 'feature/refreshed' }])
+
+      const first = runtime.showManagedWorktree(TEST_WORKTREE_ID)
+      const concurrent = runtime.showManagedWorktree(TEST_WORKTREE_ID)
+      expect(listWorktrees).toHaveBeenCalledTimes(1)
+      vi.setSystemTime(1_500)
+      scan.resolve(MOCK_GIT_WORKTREES)
+      const worktree = await first
+      expect(await concurrent).toEqual(worktree)
+
+      const immediate = await runtime.showManagedWorktree(TEST_WORKTREE_ID)
+      expect(listWorktrees).toHaveBeenCalledTimes(1)
+      expect(immediate).toEqual(worktree)
+      vi.setSystemTime(2_499)
+      expect(await runtime.showManagedWorktree(TEST_WORKTREE_ID)).toEqual(worktree)
+      expect(listWorktrees).toHaveBeenCalledTimes(1)
+
+      vi.setSystemTime(2_500)
+      expect(await runtime.showManagedWorktree(TEST_WORKTREE_ID)).toMatchObject({
+        id: worktree.id,
+        instanceId: 'cache-worktree-instance',
+        branch: 'feature/refreshed'
+      })
+      expect(listWorktrees).toHaveBeenCalledTimes(2)
+    })
+
+    it('observes externally added and removed worktrees after expiry', async () => {
+      const runtime = createRuntime()
+      const external = { ...MOCK_GIT_WORKTREES[0], path: '/tmp/external-worktree' }
+      vi.mocked(listWorktrees)
+        .mockResolvedValueOnce(MOCK_GIT_WORKTREES)
+        .mockResolvedValueOnce([...MOCK_GIT_WORKTREES, external])
+        .mockResolvedValueOnce(MOCK_GIT_WORKTREES)
+
+      expect((await runtime.listManagedWorktrees()).totalCount).toBe(1)
+      vi.setSystemTime(999)
+      expect((await runtime.listManagedWorktrees()).totalCount).toBe(1)
+      expect(listWorktrees).toHaveBeenCalledTimes(1)
+      vi.setSystemTime(1_000)
+      expect((await runtime.listManagedWorktrees()).worktrees.map((row) => row.path)).toContain(
+        external.path
+      )
+      vi.setSystemTime(2_000)
+      expect((await runtime.listManagedWorktrees()).worktrees.map((row) => row.path)).not.toContain(
+        external.path
+      )
+      expect(listWorktrees).toHaveBeenCalledTimes(3)
+    })
+
+    it('retries a timed-out scan immediately and ignores its late result', async () => {
+      const removeWorktreeLineage = vi.fn()
+      const runtime = new DobiusRuntimeService({
+        ...store,
+        getAllWorktreeLineage: () => ({
+          [TEST_WORKTREE_ID]: {
+            parentWorktreeId: TEST_WORKTREE_ID,
+            worktreeInstanceId: 'child',
+            parentWorktreeInstanceId: 'parent'
+          }
+        }),
+        removeWorktreeLineage
+      } as never)
+      const scan = deferred<typeof MOCK_GIT_WORKTREES>()
+      vi.mocked(listWorktrees)
+        .mockReturnValueOnce(scan.promise)
+        .mockResolvedValueOnce(MOCK_GIT_WORKTREES)
+      let settled = false
+      const first = runtime.listManagedWorktrees().then((result) => {
+        settled = true
+        return result
+      })
+      await vi.advanceTimersByTimeAsync(4_999)
+      expect(settled).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(await first).toMatchObject({ worktrees: [], totalCount: 0 })
+      expect(removeWorktreeLineage).not.toHaveBeenCalled()
+
+      expect((await runtime.listManagedWorktrees()).totalCount).toBe(1)
+      expect(listWorktrees).toHaveBeenCalledTimes(2)
+      scan.resolve([{ ...MOCK_GIT_WORKTREES[0], branch: 'late-result' }])
+      await vi.advanceTimersByTimeAsync(0)
+      expect((await runtime.showManagedWorktree(TEST_WORKTREE_ID)).branch).not.toBe('late-result')
+      expect(listWorktrees).toHaveBeenCalledTimes(2)
+      expect(removeWorktreeLineage).not.toHaveBeenCalled()
+    })
+
+    it('keeps the original retry boundary for an immediately rejected scan', async () => {
+      const runtime = createRuntime()
+      vi.mocked(listWorktrees)
+        .mockRejectedValueOnce(new Error('transient scan failure'))
+        .mockResolvedValueOnce(MOCK_GIT_WORKTREES)
+      expect((await runtime.listManagedWorktrees()).totalCount).toBe(0)
+      vi.setSystemTime(999)
+      expect((await runtime.listManagedWorktrees()).totalCount).toBe(0)
+      expect(listWorktrees).toHaveBeenCalledTimes(1)
+      vi.setSystemTime(1_000)
+      expect((await runtime.listManagedWorktrees()).totalCount).toBe(1)
+      expect(listWorktrees).toHaveBeenCalledTimes(2)
+    })
+
+    it.each([false, true])(
+      'preserves slow SSH fallback retry timing with mixed local success: %s',
+      async (includeLocalRepo) => {
+        const remoteRepo = {
+          ...store.getRepos()[0],
+          id: 'remote-cache-repo',
+          path: '/remote/repo',
+          connectionId: 'ssh-cache'
+        }
+        const remoteId = `${remoteRepo.id}::${remoteRepo.path}`
+        const { runtimeStore } = createStaleRuntimeWorktreeStore(remoteId, {
+          displayName: 'Persisted remote',
+          instanceId: 'remote-cache-instance'
+        })
+        const scan = deferred<typeof MOCK_GIT_WORKTREES>()
+        const provider = {
+          listWorktrees: vi.fn().mockReturnValueOnce(scan.promise).mockResolvedValueOnce([
+            { ...MOCK_GIT_WORKTREES[0], path: remoteRepo.path, branch: 'remote/recovered' }
+          ])
+        }
+        registerSshGitProvider(remoteRepo.connectionId, provider as never)
+        const runtime = new DobiusRuntimeService({
+          ...runtimeStore,
+          getRepos: () => [...(includeLocalRepo ? store.getRepos() : []), remoteRepo]
+        } as never)
+
+        const first = runtime.listManagedWorktrees()
+        vi.setSystemTime(1_500)
+        scan.reject(new Error('SSH disconnected'))
+        expect((await first).worktrees).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ id: remoteId, branch: '', displayName: 'Persisted remote' })
+          ])
+        )
+        const recovered = await runtime.listManagedWorktrees()
+        expect(recovered.worktrees).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ id: remoteId, branch: 'remote/recovered' })
+          ])
+        )
+        expect(provider.listWorktrees).toHaveBeenCalledTimes(2)
+        expect(listWorktrees).toHaveBeenCalledTimes(includeLocalRepo ? 2 : 0)
+        for (const [path] of vi.mocked(listWorktrees).mock.calls) {
+          expect(path).toBe(TEST_REPO_PATH)
+        }
+      }
+    )
+
+    it('does not let an invalidated slow scan overwrite a newer cache', async () => {
+      const runtime = createRuntime()
+      const stale = deferred<typeof MOCK_GIT_WORKTREES>()
+      vi.mocked(listWorktrees)
+        .mockReturnValueOnce(stale.promise)
+        .mockResolvedValueOnce([{ ...MOCK_GIT_WORKTREES[0], branch: 'new-generation' }])
+      const oldLookup = runtime.showManagedWorktree(TEST_WORKTREE_ID)
+      vi.setSystemTime(1_500)
+      runtime.notifyBranchRenamed(TEST_REPO_ID)
+      const fresh = await runtime.showManagedWorktree(TEST_WORKTREE_ID)
+      expect(fresh.branch).toBe('new-generation')
+      stale.resolve(MOCK_GIT_WORKTREES)
+      await oldLookup
+      expect(await runtime.showManagedWorktree(TEST_WORKTREE_ID)).toEqual(fresh)
+      expect(listWorktrees).toHaveBeenCalledTimes(2)
+    })
+
+    it('invalidates a still-fresh cache immediately on a branch notification', async () => {
+      const runtime = createRuntime()
+      await runtime.showManagedWorktree(TEST_WORKTREE_ID)
+      vi.mocked(listWorktrees).mockResolvedValueOnce([
+        { ...MOCK_GIT_WORKTREES[0], branch: 'renamed-externally' }
+      ])
+      vi.setSystemTime(500)
+      runtime.notifyBranchRenamed(TEST_REPO_ID)
+      expect((await runtime.showManagedWorktree(TEST_WORKTREE_ID)).branch).toBe('renamed-externally')
+      expect(listWorktrees).toHaveBeenCalledTimes(2)
+    })
+  })
+
   it('does not reuse stale in-flight worktree scans after creating a worktree', async () => {
     const runtime = new DobiusRuntimeService(store)
     const staleScan = deferred<typeof MOCK_GIT_WORKTREES>()
