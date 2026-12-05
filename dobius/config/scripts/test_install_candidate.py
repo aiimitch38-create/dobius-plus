@@ -51,10 +51,56 @@ class CandidateMeasurementTests(unittest.TestCase):
         (self.candidate / 'Versions' / 'A').mkdir(parents=True)
         (self.candidate / 'Versions' / 'A' / 'binary').write_bytes(b'payload')
         (self.candidate / 'Versions' / 'Current').symlink_to('A', target_is_directory=True)
+        if sys.platform == 'darwin' and not hasattr(os, 'O_SYMLINK'):
+            with self.assertRaisesRegex(ValueError, '^unsupported_metadata_platform$'):
+                self.measure()
+            return
         result = self.measure()
         self.assertEqual(result['entryCount'], 6)
         self.assertEqual(result['logicalBytes'], len(b'fixturepayload'))
         self.assertEqual(result['symlinkCount'], 1)
+
+    def test_missing_darwin_symlink_capability_is_an_explicit_api_refusal(self):
+        (self.candidate / 'link').symlink_to('main')
+        with patch.object(SPACE._MEASUREMENT.sys, 'platform', 'darwin'), \
+                patch.object(SPACE._MEASUREMENT, '_attribute_sizes', return_value=[]), \
+                patch.dict(os.__dict__):
+            os.__dict__.pop('O_SYMLINK', None)
+            with self.assertRaisesRegex(ValueError, '^unsupported_metadata_platform$'):
+                self.measure()
+
+    def test_missing_darwin_symlink_capability_is_a_structured_cli_refusal(self):
+        (self.candidate / 'link').symlink_to('main')
+        config = SPACE._STATE.initial_config('fixture')
+        config['policy'].update(criticalBytes=0, criticalFraction=0, safetyMarginBytes=0)
+        policy = self.root / 'config.json'
+        policy.write_text(json.dumps(config))
+        policy.chmod(0o600)
+        before = policy.read_bytes()
+        probe = '''
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location('capability_cli', sys.argv[1])
+space = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(space)
+space._MEASUREMENT.sys.platform = 'darwin'
+space._MEASUREMENT.os.__dict__.pop('O_SYMLINK', None)
+space._MEASUREMENT._attribute_sizes = lambda *args: []
+sys.argv = sys.argv[1:]
+raise SystemExit(space.main())
+'''
+        command = [sys.executable, '-B', '-c', probe, str(ROOT / 'scripts/install-space.py'),
+                   '--parent', str(self.root), '--config', str(policy),
+                   '--candidate', str(self.candidate)]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 12, result.stderr)
+        value = json.loads(result.stdout)
+        self.assertFalse(value['allowed'])
+        self.assertEqual(value['reason'], 'candidate_unmeasurable')
+        self.assertFalse(value['enforcedByInstaller'])
+        for key in ('measurement', 'estimatedCopyBytes', 'sourceDigest', 'manifestDigest', 'complete'):
+            self.assertNotIn(key, value)
+        self.assertEqual(result.stderr, '')
+        self.assertEqual(policy.read_bytes(), before)
 
     def test_escaping_or_absolute_symlink_refuses(self):
         for target in ('../outside', '/private', '../../etc/passwd'):

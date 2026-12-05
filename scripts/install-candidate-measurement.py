@@ -136,6 +136,8 @@ class _Scan:
                     raise ValueError('unsupported_symlink')
                 if sys.platform == 'darwin':
                     # O_SYMLINK opens the link itself; O_NOFOLLOW would reject it on Darwin.
+                    if not hasattr(os, 'O_SYMLINK'):
+                        raise ValueError('unsupported_metadata_platform')
                     link = os.open(name, os.O_RDONLY | os.O_SYMLINK,
                                    dir_fd=descriptor)
                     try:

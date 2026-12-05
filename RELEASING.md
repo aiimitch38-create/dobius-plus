@@ -130,7 +130,11 @@ refuse instead of returning a partial estimate.
 
 Only lexically internal relative symlinks are supported. Their text and own metadata are
 measured; targets are not traversed or certified to exist. Absolute/escaping links and
-special files refuse. Source identity, modes, sizes, timestamps and attribute shapes feed
+special files refuse. Darwin link metadata requires the interpreter's `os.O_SYMLINK`
+capability; if absent, the API raises `unsupported_metadata_platform` and the CLI refuses
+with exit 12 / `candidate_unmeasurable`, without a partial receipt. This is a capability
+requirement, not a promise of Apple Python success or a binding for future consumers.
+Source identity, modes, sizes, timestamps and attribute shapes feed
 a receipt; `verify_candidate` repeats the bounded scan and rejects changed receipts. The
 separate manifest digest omits filesystem identity/timestamps so a tiny copy fixture can
 compare its structure. It is **not a file-content or signature verification**. `complete`
