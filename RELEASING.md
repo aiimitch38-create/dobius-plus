@@ -151,6 +151,38 @@ locking, ancestry, manifest, atomic swap and paired rollback records. There is n
 installer option or bypass. POSIX descriptor sampling is supported by this source slice;
 Windows capacity support, packaged tests and installed acceptance remain pending.
 
+`scripts/install-transaction-layout.py` adds a separate read-only layout observation API.
+It is not called by the installer or capacity CLI and grants neither admission nor stage
+ownership. Its caller must provide a verified descriptor-based directory opener.
+
+- `capture_layout` observes a canonical absolute destination, its derived sibling stage,
+  an existing backup directory, rollback directory and paired record metadata. A preexisting
+  stage of any type refuses without deletion, including a dangling symlink. Missing backup
+  directories refuse without creation. Backup and destination parents must share a device;
+  overlapping paths/observed identities and redirected components refuse. Darwin spelling
+  aliases are conservatively checked without assuming case-sensitive volume semantics.
+- `bind_stage` compares the stage pathname to a caller-held directory descriptor and
+  rechecks the earlier destination/backup/record observations. It borrows and never closes
+  the caller's descriptor. The caller still has to prove how that stage was created.
+- `verify_layout` repeats the observation and refuses changed path identities or recorded
+  metadata. All three operations include descriptor teardown in their cooperative deadline.
+  This does not fence a mutation after verification, reserve space, authenticate records,
+  recursively certify bundle contents or replace manifest/provenance checks. JSON receipts
+  explicitly retain `ownershipVerified:false` and `enforcedByInstaller:false`.
+
+The current layout scope requires existing disjoint backup and destination-parent
+directories. Provisioning a missing backup parent under a future transaction lock,
+stage-creation ownership, cleanup ownership, source/copy receipt binding, pre-quit capacity
+resampling and signal/record/swap regressions remain required. Production interpreter
+selection is unresolved; no executable is selected or pinned by this API. In particular,
+Apple's framework-link measurement remains unsupported as documented by capability tests.
+
+Its small POSIX fixtures can run under an explicitly selected test interpreter:
+
+```sh
+python3 -B -m unittest discover -s dobius/config/scripts -p test_install_layout.py -v
+```
+
 ### Flags
 
 | Flag | Use it when |
