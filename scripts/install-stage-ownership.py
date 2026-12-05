@@ -92,6 +92,16 @@ class StageOwner:
         self._close()
         return self.snapshot()
 
+    def preserve_interrupted_copy(self):
+        if self._state in ('removed', 'retired'):
+            return {'removed': False, 'reason': 'already_removed' if self._state == 'removed'
+                    else 'cleanup_disarmed', 'enforcedByInstaller': False}
+        # Retire before release; an interruption never grants populated cleanup or a later empty retry.
+        self._state = 'recovery_required'
+        self._close()
+        return {'removed': False, 'reason': 'interrupted_copy_requires_recovery',
+                'enforcedByInstaller': False}
+
     def close(self):
         return self.disarm_cleanup()
 

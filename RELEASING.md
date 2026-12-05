@@ -218,10 +218,29 @@ assume an absent stage and must not be blindly reused with this precreated direc
 Copy-root/ACL/signature preservation, capacity gates, record/signal/swap/rollback behavior
 and native acceptance still need isolated transaction coverage before production wiring.
 
+On a caller-reported copy interruption, `preserve_interrupted_copy` is a refusal-only
+operation: it transitions an active handle to irreversible `recovery_required` before
+closing descriptors and returns `removed:false` / `interrupted_copy_requires_recovery`.
+It never scans, moves or deletes data and makes no claim that the path exists, remains
+owned or contains a valid copy. Refusal does not require working metadata or clocks.
+Empty stages are preserved too; draining their contents later cannot reactivate cleanup.
+Close/disarm/context operations retain the recovery state. Already retired (including
+before-swap) and removed handles stay terminal and cannot reacquire an unowned stage.
+If descriptor release raises, recovery is already recorded in the live handle and retry
+still cannot delete. Snapshots remain diagnostic and cannot reconstruct cleanup authority.
+
+There is no safe populated-stage deletion contract here. That would require a trustworthy
+immutable inventory of copy-produced entries, binding it to current source/stage/provenance
+identities, an enforced exclusive lock/descriptor lifetime and a fenced native removal
+operation that cannot cross into replaced or unowned data. These prerequisites, crash
+recovery and consumer/runtime binding remain unresolved. Until then, explicit preservation
+is the supported interrupted-copy outcome; it retains disk usage rather than reclaiming it.
+
 Small candidate-local ownership fixtures, without installer execution:
 
 ```sh
 python3 -B -m unittest discover -s dobius/config/scripts -p test_install_stage_owner.py -v
+python3 -B -m unittest discover -s dobius/config/scripts -p test_install_stage_recovery.py -v
 ```
 
 ### Flags
