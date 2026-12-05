@@ -161,6 +161,10 @@ def bind_stage(receipt, stage_descriptor, *, open_directory, max_seconds=2.0, cl
     result = _observe(paths['destination'], paths['backup'], stage_identity, open_directory, deadline)
     if result != {**receipt, 'phase': 'staged', 'stage': stage_identity}:
         raise ValueError('layout_changed')
+    # The caller can close or rebind its borrowed descriptor during observation.
+    current = os.fstat(stage_descriptor)
+    if not stat.S_ISDIR(current.st_mode) or _identity(current, full=True) != result['stage']:
+        raise ValueError('stage_identity_changed')
     deadline.check()
     return result
 

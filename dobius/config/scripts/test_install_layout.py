@@ -1,5 +1,6 @@
 """Tiny read-only layout/descriptor fixtures, never an application installation."""
 from contextlib import contextmanager
+import errno
 import importlib.util
 import json
 import os
@@ -137,11 +138,99 @@ class InstallLayoutTests(unittest.TestCase):
         self.stage.mkdir()
         with SPACE._open_directory(self.stage) as descriptor:
             staged = self.bind(receipt, descriptor)
+            self.assertEqual(self.layout._identity(os.fstat(descriptor), full=True), staged['stage'])
+            self.assertFalse(staged['ownershipVerified'])
+            self.assertFalse(staged['enforcedByInstaller'])
         self.assertEqual(staged['phase'], 'staged')
         self.assertEqual(staged['stage']['inode'], self.stage.stat().st_ino)
         self.assertEqual(self.verify(staged), staged)
         self.assertEqual(receipt['phase'], 'before-stage')
         self.assertIsNone(receipt['stage'])
+
+    def test_borrowed_stage_descriptor_replacement_during_observation_refuses(self):
+        receipt = self.capture()
+        unchanged = json.loads(json.dumps(receipt))
+        self.stage.mkdir()
+        original_stat = self.layout.os.stat
+        for target in (self.destination, self.destination / 'keep'):
+            with self.subTest(replacement=target.name):
+                other = os.open(target, os.O_RDONLY)
+                self.addCleanup(os.close, other)
+                replaced = [False]
+                with SPACE._open_directory(self.stage) as descriptor:
+                    def replace(path, *args, **kwargs):
+                        if (path == self.stage.name and kwargs.get('dir_fd') is not None
+                                and not replaced[0]):
+                            os.dup2(other, descriptor)
+                            replaced[0] = True
+                        return original_stat(path, *args, **kwargs)
+
+                    with patch.object(self.layout.os, 'stat', side_effect=replace):
+                        with self.assertRaisesRegex(ValueError, '^stage_identity_changed$'):
+                            self.bind(receipt, descriptor)
+                    self.assertTrue(replaced[0])
+                    self.assertEqual(os.fstat(descriptor).st_ino, os.fstat(other).st_ino)
+                    self.assertNotEqual(os.fstat(descriptor).st_ino, self.stage.stat().st_ino)
+                self.assertEqual(receipt, unchanged)
+
+    def test_borrowed_stage_descriptor_closure_during_observation_refuses(self):
+        receipt = self.capture()
+        unchanged = json.loads(json.dumps(receipt))
+        self.stage.mkdir()
+        descriptor = os.open(self.stage, os.O_RDONLY | os.O_DIRECTORY)
+        original_stat = self.layout.os.stat
+        closed = [False]
+
+        def close_during_observation(path, *args, **kwargs):
+            if (path == self.stage.name and kwargs.get('dir_fd') is not None
+                    and not closed[0]):
+                os.close(descriptor)
+                closed[0] = True
+            return original_stat(path, *args, **kwargs)
+
+        try:
+            with patch.object(self.layout.os, 'stat', side_effect=close_during_observation):
+                with self.assertRaises(OSError) as error:
+                    self.bind(receipt, descriptor)
+            self.assertEqual(error.exception.errno, errno.EBADF)
+            self.assertTrue(closed[0])
+            with self.assertRaises(OSError) as still_closed:
+                os.fstat(descriptor)
+            self.assertEqual(still_closed.exception.errno, errno.EBADF)
+            self.assertEqual(receipt, unchanged)
+            self.assertTrue(self.stage.is_dir())
+        finally:
+            if not closed[0]:
+                os.close(descriptor)
+
+    def test_final_borrowed_stage_descriptor_check_obeys_deadline(self):
+        receipt = self.capture()
+        self.stage.mkdir()
+        original_fstat = self.layout.os.fstat
+        with SPACE._open_directory(self.stage) as descriptor:
+            for elapsed in (1.5, 2.0, 3.0):
+                current, samples = [0.0], [0]
+
+                def delayed(borrowed):
+                    info = original_fstat(borrowed)
+                    if borrowed == descriptor:
+                        samples[0] += 1
+                        if samples[0] > 1:
+                            current[0] = elapsed
+                    return info
+
+                with self.subTest(elapsed=elapsed), \
+                        patch.object(self.layout.os, 'fstat', side_effect=delayed):
+                    options = dict(clock=lambda: current[0], max_seconds=2.0)
+                    if elapsed > 2.0:
+                        with self.assertRaisesRegex(ValueError, '^layout_time_budget_exceeded$'):
+                            self.bind(receipt, descriptor, **options)
+                    else:
+                        result = self.bind(receipt, descriptor, **options)
+                        self.assertFalse(result['ownershipVerified'])
+                        self.assertFalse(result['enforcedByInstaller'])
+                    self.assertGreaterEqual(samples[0], 2)
+                    self.assertEqual(original_fstat(descriptor).st_ino, self.stage.stat().st_ino)
 
     def test_wrong_directory_or_regular_file_descriptor_refuses(self):
         receipt = self.capture()
