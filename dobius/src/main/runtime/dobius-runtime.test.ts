@@ -76,6 +76,7 @@ import { advertisedUrlWatcher } from '../ports/advertised-url-watcher'
 import { makePaneKey } from '../../shared/stable-pane-id'
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../shared/setup-agent-sequencing'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../shared/worktree-id'
+import { worktreeWorkspaceKey } from '../../shared/workspace-scope'
 import { RpcDispatcher } from './rpc/dispatcher'
 import type { RpcRequest } from './rpc/core'
 import { TERMINAL_METHODS } from './rpc/methods/terminal'
@@ -2303,12 +2304,13 @@ describe('DobiusRuntimeService', () => {
           const initial = await first
           expect(await concurrent).toEqual(initial)
           expect(initial.totalCount).toBe(includeHealthyRepo ? 1 : 0)
-          await expect(vi.mocked(listWorktrees).mock.results[0].value).resolves.toEqual([])
           if (outcome === 'caught Git error') {
+            await expect(vi.mocked(listWorktrees).mock.results[0].value).rejects.toBe(failure)
             expect(warn).toHaveBeenCalledWith(
               `[git/worktree] listWorktrees failed for ${primary.path}:`, failure
             )
           } else {
+            await expect(vi.mocked(listWorktrees).mock.results[0].value).resolves.toEqual([])
             expect(warn).not.toHaveBeenCalled()
           }
 
@@ -2371,6 +2373,172 @@ describe('DobiusRuntimeService', () => {
       } finally {
         gitSpy.mockRestore()
         vi.mocked(listWorktrees).mockReset().mockResolvedValue(MOCK_GIT_WORKTREES)
+      }
+    })
+
+    it.each([
+      ['caught Git error', false],
+      ['caught Git error', true],
+      ['genuine empty', false],
+      ['genuine empty', true],
+      ['healthy nonempty', false],
+      ['healthy nonempty', true]
+    ] as const)(
+      'preserves lineage authority for actual-helper %s with healthy repo: %s',
+      async (outcome, includeHealthyRepo) => {
+        await useActualLocalWorktreeList()
+        const primary = store.getRepos()[0]
+        const healthy = { ...primary, id: 'healthy-lineage-repo', path: '/tmp/lineage-healthy' }
+        const repos = [primary, ...(includeHealthyRepo ? [healthy] : [])]
+        const parentPath = '/tmp/worktree-parent'
+        const childPath = '/tmp/worktree-child'
+        const parentId = `${primary.id}::${parentPath}`
+        const childId = `${primary.id}::${childPath}`
+        const childKey = worktreeWorkspaceKey(childId)
+        const parentKey = worktreeWorkspaceKey(parentId)
+        const metaById: Record<string, WorktreeMeta> = {
+          [parentId]: makeWorktreeMeta({ instanceId: 'parent-instance' }),
+          [childId]: makeWorktreeMeta({ instanceId: 'child-instance' })
+        }
+        if (includeHealthyRepo) {
+          metaById[`${healthy.id}::${healthy.path}`] = makeWorktreeMeta({ instanceId: 'healthy' })
+        }
+        const lineageById: Record<string, WorktreeLineage> = {
+          [childId]: {
+            worktreeId: childId,
+            worktreeInstanceId: 'child-instance',
+            parentWorktreeId: parentId,
+            parentWorktreeInstanceId: 'parent-instance',
+            origin: 'manual',
+            capture: { source: 'manual-action', confidence: 'explicit' },
+            createdAt: 1
+          }
+        }
+        const workspaceLineage: Record<string, WorkspaceLineage> = {
+          [childKey]: {
+            childWorkspaceKey: childKey,
+            childInstanceId: 'child-instance',
+            parentWorkspaceKey: parentKey,
+            parentInstanceId: 'parent-instance',
+            origin: 'manual',
+            capture: { source: 'manual-action', confidence: 'explicit' },
+            createdAt: 1
+          }
+        }
+        const initial = structuredClone({ metaById, lineageById, workspaceLineage })
+        const runtimeStore = {
+          ...store,
+          getRepos: () => repos,
+          getRepo: (id: string) => repos.find((repo) => repo.id === id),
+          getAllWorktreeMeta: () => metaById,
+          getWorktreeMeta: (id: string) => metaById[id],
+          setWorktreeMeta: vi.fn((id: string, meta: Partial<WorktreeMeta>) => {
+            metaById[id] = { ...metaById[id], ...meta }
+            return metaById[id]
+          }),
+          getAllWorktreeLineage: () => lineageById,
+          getAllWorkspaceLineage: () => workspaceLineage,
+          removeWorktreeLineage: vi.fn((id: string) => { delete lineageById[id] }),
+          removeWorkspaceLineage: vi.fn((key: string) => { delete workspaceLineage[key] })
+        }
+        const failure = new Error('actual helper authority failure')
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const gitSpy = vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation((args, options) => {
+          expect(args).toEqual(['worktree', 'list', '--porcelain', '-z'])
+          if (options.cwd === healthy.path) {
+            return Promise.resolve(localGitGraph(healthy.path, 'healthy'))
+          }
+          expect(options.cwd).toBe(primary.path)
+          if (outcome === 'caught Git error') return Promise.reject(failure)
+          return Promise.resolve({
+            stdout: outcome === 'genuine empty' ? '' :
+              localGitGraph(parentPath, 'parent').stdout + localGitGraph(childPath, 'child').stdout,
+            stderr: ''
+          })
+        })
+        try {
+          const runtime = new DobiusRuntimeService(runtimeStore as never)
+          const result = await runtime.listManagedWorktrees()
+          if (outcome === 'genuine empty') {
+            expect(result.totalCount).toBe(includeHealthyRepo ? 1 : 0)
+            expect(runtimeStore.removeWorktreeLineage).toHaveBeenCalledWith(childId)
+            expect(runtimeStore.removeWorkspaceLineage).toHaveBeenCalledWith(childKey)
+            expect(lineageById[childId]).toBeUndefined()
+            expect(workspaceLineage[childKey]).toBeUndefined()
+            expect(metaById[parentId].instanceId).not.toBe('parent-instance')
+          } else {
+            if (outcome === 'caught Git error') {
+              expect(warn).toHaveBeenCalledWith(
+                `[git/worktree] listWorktrees failed for ${primary.path}:`, failure
+              )
+            }
+            expect(runtimeStore.removeWorktreeLineage).not.toHaveBeenCalled()
+            expect(runtimeStore.removeWorkspaceLineage).not.toHaveBeenCalled()
+            expect(runtimeStore.setWorktreeMeta).not.toHaveBeenCalled()
+            expect({ metaById, lineageById, workspaceLineage }).toEqual(initial)
+            expect(result.totalCount).toBe((includeHealthyRepo ? 1 : 0) +
+              (outcome === 'healthy nonempty' ? 2 : 0))
+            const detected = await runtime.listDetectedManagedWorktrees(`id:${primary.id}`)
+            expect(detected.authoritative).toBe(outcome === 'healthy nonempty')
+            expect(detected.source).toBe(outcome === 'healthy nonempty' ? 'git' : 'metadata-fallback')
+            expect({ metaById, lineageById, workspaceLineage }).toEqual(initial)
+          }
+        } finally {
+          gitSpy.mockRestore()
+          warn.mockRestore()
+          vi.mocked(listWorktrees).mockReset().mockResolvedValue(MOCK_GIT_WORKTREES)
+        }
+      }
+    )
+
+    it.each(['transport', 'not a git repository', 'missing repo'])(
+      'isolates legacy and error-propagating scans for %s failures',
+      async (kind) => {
+        const actual = await vi.importActual<typeof import('../git/worktree')>('../git/worktree')
+        const path = join(tmpdir(), 'authority-absent-repo')
+        const failure = Object.assign(new Error(kind), kind === 'missing repo' ? { code: 'ENOENT' } : {})
+        const gate = deferred<{ stdout: string; stderr: string }>()
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const gitSpy = vi.spyOn(gitRunner, 'gitExecFileAsync').mockReturnValue(gate.promise)
+        try {
+          const legacy = actual.listWorktrees(path)
+          const legacyConcurrent = actual.listWorktrees(path)
+          const checked = actual.listWorktrees(path, { throwOnError: true })
+          const checkedConcurrent = actual.listWorktrees(path, { throwOnError: true })
+          const settled = Promise.allSettled([legacy, checked])
+          gate.reject(failure)
+          const results = await settled
+          expect(legacyConcurrent).toBe(legacy)
+          expect(checkedConcurrent).toBe(checked)
+          expect(gitSpy).toHaveBeenCalledTimes(2)
+          expect(results).toEqual([
+            { status: 'fulfilled', value: [] },
+            { status: 'rejected', reason: failure }
+          ])
+        } finally {
+          gitSpy.mockRestore()
+          warn.mockRestore()
+        }
+      }
+    )
+
+    it('keeps error-propagating AbortSignal scans separate and forwards their signal', async () => {
+      const actual = await vi.importActual<typeof import('../git/worktree')>('../git/worktree')
+      const controller = new AbortController()
+      const gitSpy = vi.spyOn(gitRunner, 'gitExecFileAsync')
+        .mockResolvedValue(localGitGraph(TEST_REPO_PATH, 'signal'))
+      try {
+        const options = { signal: controller.signal, throwOnError: true }
+        const first = actual.listWorktrees(TEST_REPO_PATH, options)
+        const second = actual.listWorktrees(TEST_REPO_PATH, options)
+        expect(first).not.toBe(second)
+        await Promise.all([first, second])
+        expect(gitSpy).toHaveBeenCalledTimes(2)
+        for (const [, callOptions] of gitSpy.mock.calls) {
+          expect(callOptions.signal).toBe(controller.signal)
+        }
+      } finally {
+        gitSpy.mockRestore()
       }
     })
 

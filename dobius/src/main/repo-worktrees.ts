@@ -7,6 +7,7 @@ import { areWorktreePathsEqual } from './ipc/worktree-logic'
 type LocalRepoWorktreeListOptions = {
   wslDistro?: string
   signal?: AbortSignal
+  throwOnError?: boolean
 }
 
 export function isRepoRoot(repos: Repo[], resolvedTarget: string): boolean {
@@ -42,7 +43,7 @@ export async function listRepoWorktrees(
     // local git against a server path.
     return provider ? await provider.listWorktrees(repo.path) : []
   }
-  return options.wslDistro
+  return options.wslDistro || options.throwOnError
     ? await listWorktrees(repo.path, options)
     : await listWorktrees(repo.path)
 }

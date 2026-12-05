@@ -18421,10 +18421,10 @@ export class DobiusRuntimeService {
     if (!repo.connectionId) {
       return {
         ok: true,
-        worktrees: await listRepoWorktrees(
-          repo,
-          getLocalProjectWorktreeGitOptions(this.requireStore(), repo)
-        )
+        worktrees: await listRepoWorktrees(repo, {
+          ...getLocalProjectWorktreeGitOptions(this.requireStore(), repo),
+          throwOnError: true
+        })
       }
     }
     const provider = getSshGitProvider(repo.connectionId)
