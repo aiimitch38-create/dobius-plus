@@ -18290,6 +18290,11 @@ export class DobiusRuntimeService {
         } else {
           hasUnsuccessfulScan = true
         }
+        // Why: the local array API also turns Git errors into []. Keep its
+        // ambiguous empty observations on the original retry deadline.
+        if (!repo.connectionId && gitWorktrees.length === 0) {
+          hasUnsuccessfulScan = true
+        }
         return gitWorktrees.map((gitWorktree) => {
           const worktreeId = `${repo.id}::${gitWorktree.path}`
           // Why: lineage validation needs a durable instance ID even when the

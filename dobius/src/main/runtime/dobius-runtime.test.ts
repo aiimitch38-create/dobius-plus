@@ -310,6 +310,18 @@ vi.mock('../git/worktree', () => ({
   forceDeleteLocalBranch: forceDeleteLocalBranchMock
 }))
 
+vi.mock('../../shared/git-branch-cleanup', () => {
+  // Why: the actual listing helper imports cleanup-only code that these read fixtures must not run.
+  const unexpectedCleanup = () => {
+    throw new Error('Branch cleanup is outside the local listing fixture')
+  }
+  return {
+    branchHasNoUnmergedChangesOnAnyTarget: unexpectedCleanup,
+    getBranchCleanupTargetRefs: unexpectedCleanup,
+    refreshBranchCleanupTargetRefs: unexpectedCleanup
+  }
+})
+
 vi.mock('../terminal-history', () => ({
   deleteWorktreeHistoryDir: deleteWorktreeHistoryDirMock
 }))
@@ -2234,6 +2246,132 @@ describe('DobiusRuntimeService', () => {
 
     afterEach(() => {
       vi.useRealTimers()
+    })
+
+    async function useActualLocalWorktreeList(): Promise<void> {
+      const actual = await vi.importActual<typeof import('../git/worktree')>('../git/worktree')
+      vi.mocked(listWorktrees).mockReset().mockImplementation(actual.listWorktrees)
+    }
+
+    function localGitGraph(path: string, branch: string): { stdout: string; stderr: string } {
+      // Why: the sparse marker keeps these catch/parser fixtures independent of filesystem probes.
+      return {
+        stdout: [`worktree ${path}`, 'HEAD abc', `branch refs/heads/${branch}`, 'sparse', '', ''].join('\0'),
+        stderr: ''
+      }
+    }
+
+    it.each([
+      ['caught Git error', false],
+      ['caught Git error', true],
+      ['genuine empty', false],
+      ['genuine empty', true]
+    ] as const)(
+      'keeps slow local helper %s on the original retry deadline with mixed success: %s',
+      async (outcome, includeHealthyRepo) => {
+        await useActualLocalWorktreeList()
+        const primary = store.getRepos()[0]
+        const healthy = { ...primary, id: 'healthy-cache-repo', path: '/tmp/healthy-cache-repo' }
+        const repos = [primary, ...(includeHealthyRepo ? [healthy] : [])]
+        const runtime = new DobiusRuntimeService({
+          ...store,
+          getRepos: () => repos,
+          getRepo: (id: string) => repos.find((repo) => repo.id === id)
+        } as never)
+        const firstGit = deferred<{ stdout: string; stderr: string }>()
+        const failure = new Error('contained local Git failure')
+        let primaryCalls = 0
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const gitSpy = vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation((args, options) => {
+          expect(args).toEqual(['worktree', 'list', '--porcelain', '-z'])
+          if (options.cwd === primary.path) {
+            primaryCalls += 1
+            return primaryCalls === 1
+              ? firstGit.promise
+              : Promise.resolve(localGitGraph(primary.path, 'helper/recovered'))
+          }
+          expect(options.cwd).toBe(healthy.path)
+          return Promise.resolve(localGitGraph(healthy.path, 'helper/healthy'))
+        })
+        try {
+          const first = runtime.listManagedWorktrees()
+          const concurrent = runtime.listManagedWorktrees()
+          expect(primaryCalls).toBe(1)
+          vi.setSystemTime(1_500)
+          if (outcome === 'caught Git error') firstGit.reject(failure)
+          else firstGit.resolve({ stdout: '', stderr: '' })
+          const initial = await first
+          expect(await concurrent).toEqual(initial)
+          expect(initial.totalCount).toBe(includeHealthyRepo ? 1 : 0)
+          await expect(vi.mocked(listWorktrees).mock.results[0].value).resolves.toEqual([])
+          if (outcome === 'caught Git error') {
+            expect(warn).toHaveBeenCalledWith(
+              `[git/worktree] listWorktrees failed for ${primary.path}:`, failure
+            )
+          } else {
+            expect(warn).not.toHaveBeenCalled()
+          }
+
+          const recovered = await runtime.listManagedWorktrees()
+          expect(primaryCalls).toBe(2)
+          expect(recovered.totalCount).toBe(includeHealthyRepo ? 2 : 1)
+          expect(recovered.worktrees.map((row) => row.path)).toContain(primary.path)
+          expect(gitSpy).toHaveBeenCalledTimes(includeHealthyRepo ? 4 : 2)
+        } finally {
+          gitSpy.mockRestore()
+          warn.mockRestore()
+          vi.mocked(listWorktrees).mockReset().mockResolvedValue(MOCK_GIT_WORKTREES)
+        }
+      }
+    )
+
+    it('caches a fast genuine-empty local helper observation only to the original deadline', async () => {
+      await useActualLocalWorktreeList()
+      const runtime = createRuntime()
+      const firstGit = deferred<{ stdout: string; stderr: string }>()
+      const gitSpy = vi.spyOn(gitRunner, 'gitExecFileAsync')
+        .mockReturnValueOnce(firstGit.promise)
+        .mockResolvedValue(localGitGraph(TEST_REPO_PATH, 'helper/recovered'))
+      try {
+        const first = runtime.listManagedWorktrees()
+        vi.setSystemTime(200)
+        firstGit.resolve({ stdout: '', stderr: '' })
+        expect((await first).totalCount).toBe(0)
+        vi.setSystemTime(999)
+        expect((await runtime.listManagedWorktrees()).totalCount).toBe(0)
+        expect(gitSpy).toHaveBeenCalledTimes(1)
+        vi.setSystemTime(1_000)
+        expect((await runtime.listManagedWorktrees()).totalCount).toBe(1)
+        expect(gitSpy).toHaveBeenCalledTimes(2)
+      } finally {
+        gitSpy.mockRestore()
+        vi.mocked(listWorktrees).mockReset().mockResolvedValue(MOCK_GIT_WORKTREES)
+      }
+    })
+
+    it('keeps the completion TTL for a slow nonempty actual local helper result', async () => {
+      await useActualLocalWorktreeList()
+      const runtime = createRuntime()
+      const firstGit = deferred<{ stdout: string; stderr: string }>()
+      const gitSpy = vi.spyOn(gitRunner, 'gitExecFileAsync')
+        .mockReturnValueOnce(firstGit.promise)
+        .mockResolvedValue(localGitGraph(TEST_REPO_PATH, 'helper/after-expiry'))
+      try {
+        const first = runtime.listManagedWorktrees()
+        vi.setSystemTime(1_500)
+        firstGit.resolve(localGitGraph(TEST_REPO_PATH, 'helper/initial'))
+        expect((await first).totalCount).toBe(1)
+        expect((await runtime.listManagedWorktrees()).totalCount).toBe(1)
+        vi.setSystemTime(2_499)
+        expect((await runtime.listManagedWorktrees()).totalCount).toBe(1)
+        expect(gitSpy).toHaveBeenCalledTimes(1)
+        vi.setSystemTime(2_500)
+        expect((await runtime.listManagedWorktrees()).worktrees[0].branch).toContain('after-expiry')
+        expect(gitSpy).toHaveBeenCalledTimes(2)
+      } finally {
+        gitSpy.mockRestore()
+        vi.mocked(listWorktrees).mockReset().mockResolvedValue(MOCK_GIT_WORKTREES)
+      }
     })
 
     it('reuses a slow successful scan until one second after completion', async () => {
