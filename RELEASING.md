@@ -113,11 +113,36 @@ Tests use only the Python standard library and temporary fixtures under this wor
 
 ```sh
 python3 -B -m unittest discover -s dobius/config/scripts -p test_install_space.py -v
+python3 -B -m unittest discover -s dobius/config/scripts -p test_install_candidate.py -v
 ```
 
-Before connecting this helper to the installer, implement and test complete bounded
-candidate measurement, copy-expansion/metadata allowance, stage/source identity receipts,
-same-volume backup verification and revalidation before quit. Preserve existing installer
+The advisory helper now accepts `--candidate` instead of `--staging-bytes` to use
+`scripts/install-candidate-measurement.py`. It walks only the explicit candidate using
+directory descriptors, without reading file contents or following directory symlinks.
+Candidate and destination directory inputs must be absolute canonical paths.
+Regular hardlink entries are charged independently, sparse/clone savings are not credited,
+and each entry receives a metadata allowance. Extended attribute names and value lengths
+are queried through bounded native metadata calls; values are not read. Defaults bound
+the traversal to 50,000 entries, depth 64, 2 MiB of names and two seconds of cooperative
+elapsed time. Attribute names/counts/value sizes are bounded separately. Stalled filesystem
+calls cannot be preempted by this cooperative budget. Partial/error/foreign-mount scans
+refuse instead of returning a partial estimate.
+
+Only lexically internal relative symlinks are supported. Their text and own metadata are
+measured; targets are not traversed or certified to exist. Absolute/escaping links and
+special files refuse. Source identity, modes, sizes, timestamps and attribute shapes feed
+a receipt; `verify_candidate` repeats the bounded scan and rejects changed receipts. The
+separate manifest digest omits filesystem identity/timestamps so a tiny copy fixture can
+compare its structure. It is **not a file-content or signature verification**. `complete`
+means the metadata scan finished, and `contentVerified` remains false. Same-user mutation
+after revalidation is still possible. No producer enrollment or live policy is changed.
+
+Before connecting this helper to the installer, finish copy-platform metadata/ACL validation,
+source/stage transaction binding, same-volume backup verification, capacity revalidation
+before quit and full isolated transaction regressions (including signals and records).
+The current fixtures include a tiny copy/preflight sequence and a real installer invocation
+against an intentionally invalid temporary bundle that refuses before quit; they do not
+prove a successful installer transaction or native bundle-copy upper bound. Preserve existing installer
 locking, ancestry, manifest, atomic swap and paired rollback records. There is no new
 installer option or bypass. POSIX descriptor sampling is supported by this source slice;
 Windows capacity support, packaged tests and installed acceptance remain pending.

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Read-only capacity calculation; not yet wired into the gated installer.
 
-The caller must supply a complete conservative staging estimate. Unknown input
-refuses rather than inventing a bundle size or changing the enrolled policy.
+The caller supplies an advisory estimate or requests bounded candidate metadata
+measurement. Unknown input refuses without changing the enrolled policy.
 """
 import argparse
 from contextlib import contextmanager
@@ -24,6 +24,10 @@ _SPEC = importlib.util.spec_from_file_location('install_space_monitor_state', _S
 _STATE = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_STATE)
 MAX_INTEGER = _STATE.MAX_SAFE_INTEGER
+_MEASUREMENT_SPEC = importlib.util.spec_from_file_location(
+    'install_candidate_measurement', Path(__file__).with_name('install-candidate-measurement.py'))
+_MEASUREMENT = importlib.util.module_from_spec(_MEASUREMENT_SPEC)
+_MEASUREMENT_SPEC.loader.exec_module(_MEASUREMENT)
 
 
 def _integer(value, positive=False):
@@ -125,8 +129,24 @@ def sample_available_space(path):
         return {'source': 'destination_statvfs',
                 'sampledAt': datetime.now(timezone.utc).isoformat(),
                 'device': identity.st_dev, 'inode': identity.st_ino,
+                'allocationUnit': max(4096, capacity.f_frsize),
                 'totalBytes': capacity.f_blocks * capacity.f_frsize,
                 'availableBytes': capacity.f_bavail * capacity.f_frsize}
+
+
+def measure_candidate(path, **limits):
+    return _MEASUREMENT.measure_candidate(path, open_directory=_open_directory, **limits)
+
+
+def verify_candidate(path, receipt, **limits):
+    if (not isinstance(receipt, dict) or type(receipt.get('schemaVersion')) is not int
+            or receipt.get('schemaVersion') != 1
+            or receipt.get('complete') is not True):
+        raise ValueError('invalid_candidate_receipt')
+    current = measure_candidate(path, allocation_unit=receipt.get('allocationUnit'), **limits)
+    if current != receipt:
+        raise ValueError('candidate_changed')
+    return current
 
 
 def main():
@@ -135,8 +155,10 @@ def main():
                         help='Existing canonical local destination directory')
     parser.add_argument('--config', type=Path,
                         default=_STATE.default_state_dir() / 'config.json')
-    parser.add_argument('--staging-bytes', type=int,
-                        help='Complete conservative estimate from the future bounded scanner')
+    estimate = parser.add_mutually_exclusive_group()
+    estimate.add_argument('--staging-bytes', type=int,
+                          help='Explicit advisory estimate; not an installer admission receipt')
+    estimate.add_argument('--candidate', type=Path, help='Measure an absolute canonical local candidate')
     parser.add_argument('--phase', choices=['before-stage', 'after-stage'], default='before-stage')
     args = parser.parse_args()
     try:
@@ -151,10 +173,21 @@ def main():
             result = {'schemaVersion': 1, 'allowed': False, 'enforcedByInstaller': False,
                       'reason': 'capacity_unavailable'}
         else:
-            result = evaluate_install_space(total_bytes=sample['totalBytes'],
-                                           available_bytes=sample['availableBytes'],
-                                           staging_bytes=args.staging_bytes,
-                                           policy=policy, phase=args.phase)
+            measurement = None
+            try:
+                if args.candidate is not None:
+                    measurement = measure_candidate(args.candidate,
+                                                    allocation_unit=sample['allocationUnit'])
+            except (OSError, ValueError, OverflowError):
+                result = {'schemaVersion': 1, 'allowed': False, 'enforcedByInstaller': False,
+                          'reason': 'candidate_unmeasurable'}
+            else:
+                result = evaluate_install_space(
+                    total_bytes=sample['totalBytes'], available_bytes=sample['availableBytes'],
+                    staging_bytes=measurement['estimatedCopyBytes'] if measurement else args.staging_bytes,
+                    policy=policy, phase=args.phase)
+                if measurement is not None:
+                    result['measurement'] = measurement
             result['sample'] = sample
     print(json.dumps(result, allow_nan=False, sort_keys=True))
     return 0 if result['allowed'] else 12
