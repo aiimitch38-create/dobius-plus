@@ -183,6 +183,47 @@ Its small POSIX fixtures can run under an explicitly selected test interpreter:
 python3 -B -m unittest discover -s dobius/config/scripts -p test_install_layout.py -v
 ```
 
+`scripts/install-stage-ownership.py` is a separate, unused lifecycle API for an empty
+pre-copy stage. `create_stage` verifies a before-stage layout observation, then uses
+exclusive descriptor-relative `mkdir` (mode 0700), compares creation/open identities and
+retains its own parent/stage descriptors. Existing entries, including dangling symlinks,
+refuse without adoption or deletion. A plain observation cannot construct a `StageOwner`;
+live handles cannot be copied or serialized. This is a process-local resource contract,
+not a security sandbox against arbitrary code in that process.
+
+`cleanup_empty` revalidates layout/path/descriptor identity and uses only `rmdir` on the
+owned stage name. Kernel nonempty refusal preserves copied files, nested directories and
+symlinks; there is no recursive removal or force option. Identity uncertainty disarms
+cleanup and preserves the path. Successful empty removal is idempotent. Explicit
+`disarm_cleanup`, `close` and context exit irreversibly retire cleanup authority before
+closing owned descriptors; context exit never implicitly removes a stage. Disarm is
+required before a potential quit/swap window so an old bundle cannot become cleanup data.
+
+Deadlines are cooperative and include validation and cleanup descriptor teardown. A
+deadline failure before removal preserves the stage. A failure after a completed empty
+`rmdir` cannot undo it: state remains `removed` and subsequent calls cannot remove again.
+Creation/validation failure after `mkdir` leaves the uncertain stage for explicit recovery.
+
+The caller must hold a cooperating exclusive transaction lock and retain exclusive handle
+lifetime; this API acquires neither. POSIX mkdir/stat/open and check/rmdir are not atomic
+identity operations. Hostile same-user rename races (including before the first creation
+identity sample), mutation after validation and crashes remain outside this unused slice's
+guarantees. Empty-only removal prevents recursive data loss but does not prove a production
+transaction safe. A future consumer needs stronger ownership/recovery integration.
+
+Neither the installer nor capacity CLI calls this API. Snapshots retain
+`enforcedByInstaller:false` and `contentVerified:false`; no interpreter is bound. Populated
+or interrupted-copy cleanup is not implemented. Existing `cp -R source stage` semantics
+assume an absent stage and must not be blindly reused with this precreated directory.
+Copy-root/ACL/signature preservation, capacity gates, record/signal/swap/rollback behavior
+and native acceptance still need isolated transaction coverage before production wiring.
+
+Small candidate-local ownership fixtures, without installer execution:
+
+```sh
+python3 -B -m unittest discover -s dobius/config/scripts -p test_install_stage_owner.py -v
+```
+
 ### Flags
 
 | Flag | Use it when |
