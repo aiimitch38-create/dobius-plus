@@ -1,5 +1,6 @@
 """Bounded metadata and tiny copy fixtures; never use the installed application."""
 import importlib.util
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -96,6 +97,114 @@ class CandidateMeasurementTests(unittest.TestCase):
         for unit in (0, True, 513, 2**30):
             with self.subTest(unit=unit), self.assertRaises(ValueError):
                 SPACE.measure_candidate(self.candidate, allocation_unit=unit)
+
+    @contextmanager
+    def final_operation_clock(self, operation, elapsed):
+        original = SPACE._open_directory
+        state = {'opens': 0, 'seconds': 0.0, 'events': []}
+
+        @contextmanager
+        def timed_open(path):
+            opening = 0
+            if Path(path) == self.candidate:
+                state['opens'] += 1
+                opening = state['opens']
+            try:
+                with original(path) as descriptor:
+                    if opening == 2 and operation == 'reopen':
+                        state['seconds'] = elapsed
+                        state['events'].append(operation)
+                    yield descriptor
+            finally:
+                if ((opening == 2 and operation == 'final-teardown') or
+                        (opening == 1 and operation == 'root-teardown')):
+                    state['seconds'] = elapsed
+                    state['events'].append(operation)
+
+        with patch.object(SPACE, '_open_directory', timed_open):
+            yield lambda: state['seconds'], state
+
+    def test_measurement_refuses_deadline_expiry_during_final_revalidation(self):
+        for operation in ('reopen', 'final-teardown', 'root-teardown'):
+            with self.subTest(operation=operation):
+                with self.final_operation_clock(operation, 3.0) as (clock, state):
+                    with self.assertRaisesRegex(ValueError, '^time_budget_exceeded$'):
+                        self.measure(max_seconds=2.0, clock=clock)
+                self.assertEqual(state['opens'], 2)
+                self.assertEqual(state['events'], [operation])
+
+    def test_verification_refuses_deadline_expiry_during_final_revalidation(self):
+        receipt = self.measure()
+        unchanged = receipt.copy()
+        for operation in ('reopen', 'final-teardown', 'root-teardown'):
+            with self.subTest(operation=operation):
+                with self.final_operation_clock(operation, 3.0) as (clock, state):
+                    with self.assertRaisesRegex(ValueError, '^time_budget_exceeded$'):
+                        SPACE.verify_candidate(self.candidate, receipt, max_seconds=2.0, clock=clock)
+                self.assertEqual(state['opens'], 2)
+                self.assertEqual(state['events'], [operation])
+                self.assertEqual(receipt, unchanged)
+
+    def test_final_revalidation_completes_at_or_within_deadline(self):
+        receipt = self.measure()
+        for operation in ('reopen', 'final-teardown', 'root-teardown'):
+            for elapsed in (1.5, 2.0):
+                for verify in (False, True):
+                    with self.subTest(operation=operation, elapsed=elapsed, verify=verify):
+                        with self.final_operation_clock(operation, elapsed) as (clock, state):
+                            if verify:
+                                result = SPACE.verify_candidate(
+                                    self.candidate, receipt, max_seconds=2.0, clock=clock)
+                            else:
+                                result = self.measure(max_seconds=2.0, clock=clock)
+                        self.assertEqual(result, receipt)
+                        self.assertTrue(result['complete'])
+                        self.assertEqual(state['opens'], 2)
+                        self.assertEqual(state['events'], [operation])
+
+    def test_cli_final_teardown_expiry_refuses_without_partial_receipt(self):
+        config = SPACE._STATE.initial_config('fixture')
+        config['policy'].update(criticalBytes=0, criticalFraction=0, safetyMarginBytes=0)
+        policy = self.root / 'config.json'
+        policy.write_text(json.dumps(config))
+        policy.chmod(0o600)
+        before = policy.read_bytes()
+        probe = '''
+import importlib.util, sys
+from contextlib import contextmanager
+from pathlib import Path
+spec = importlib.util.spec_from_file_location('deadline_cli', sys.argv[1])
+space = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(space)
+candidate = Path(sys.argv[-1])
+original_open, original_measure = space._open_directory, space.measure_candidate
+seconds = [0.0]
+@contextmanager
+def delayed_teardown(path):
+    with original_open(path) as descriptor:
+        yield descriptor
+    if Path(path) == candidate:
+        seconds[0] = 3.0
+def timed_measure(path, **limits):
+    return original_measure(path, clock=lambda: seconds[0], **limits)
+space._open_directory, space.measure_candidate = delayed_teardown, timed_measure
+sys.argv = sys.argv[1:]
+raise SystemExit(space.main())
+'''
+        command = [sys.executable, '-B', '-c', probe, str(ROOT / 'scripts/install-space.py'),
+                   '--parent', str(self.root), '--config', str(policy),
+                   '--candidate', str(self.candidate)]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 12, result.stderr)
+        value = json.loads(result.stdout)
+        self.assertFalse(value['allowed'])
+        self.assertEqual(value['reason'], 'candidate_unmeasurable')
+        self.assertNotIn('measurement', value)
+        self.assertNotIn('estimatedCopyBytes', value)
+        self.assertNotIn('sourceDigest', value)
+        self.assertFalse(value['enforcedByInstaller'])
+        self.assertEqual(result.stderr, '')
+        self.assertEqual(policy.read_bytes(), before)
 
     def test_oversized_extended_attributes_refuse_instead_of_being_omitted(self):
         with patch.object(SPACE._MEASUREMENT, '_attribute_sizes', return_value=[(b'fixture', 2**21 + 1)]):

@@ -195,6 +195,8 @@ def measure_candidate(path, *, open_directory, allocation_unit=4096, max_entries
         with open_directory(path) as current:
             if _signature(identity) != _signature(os.fstat(current)):
                 raise ValueError('candidate_changed')
+    # Final path revalidation and descriptor teardown must fit the same budget.
+    scan.check()
     return {'schemaVersion': 1, 'complete': True, 'contentVerified': False,
             'estimateKind': 'metadata_planning', 'allocationUnit': allocation_unit,
             'entryCount': scan.entries, 'symlinkCount': scan.symlinks,
