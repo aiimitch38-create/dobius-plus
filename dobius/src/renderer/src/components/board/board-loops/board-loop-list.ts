@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Automation } from '../../../../../shared/automations-types'
 
 export const AUTOMATIONS_CHANGED_EVENT = 'dobius:automations-changed'
 const REFRESH_MS = 5_000
+const EMPTY_LOOPS: Automation[] = []
 
 export function isBoardLoopFor(automation: Automation, worktreeId: string): boolean {
   return automation.loop?.worktreeId === worktreeId
@@ -14,18 +15,36 @@ export function useBoardLoops(worktreeId: string | null): {
   loops: Automation[]
   refresh: () => void
 } {
-  const [loops, setLoops] = useState<Automation[]>([])
+  const lifetime = useMemo(
+    () => ({ worktreeId, active: false, epoch: 0, acceptedRequest: 0 }),
+    [worktreeId]
+  )
+  const latestRequest = useRef(0)
+  const [snapshot, setSnapshot] = useState({ lifetime, loops: EMPTY_LOOPS })
   const refresh = useCallback(() => {
-    if (!worktreeId) {
-      setLoops([])
+    if (!worktreeId || !lifetime.active) {
       return
     }
+    const request = ++latestRequest.current
+    const epoch = lifetime.epoch
     window.api.automations
       .list()
-      .then((all) => setLoops(all.filter((a) => isBoardLoopFor(a, worktreeId))))
-      .catch((error: unknown) => console.error('[board-loops] list failed', error))
-  }, [worktreeId])
+      .then((all) => {
+        // Why: polling/change reads can finish out of order, even after A → B → A.
+        if (lifetime.active && epoch === lifetime.epoch && request > lifetime.acceptedRequest) {
+          // Why: slow reads must still make progress while a newer poll is pending.
+          lifetime.acceptedRequest = request
+          setSnapshot({ lifetime, loops: all.filter((a) => isBoardLoopFor(a, worktreeId)) })
+        }
+      })
+      .catch((error: unknown) => {
+        if (lifetime.active && epoch === lifetime.epoch && request === latestRequest.current) {
+          console.error('[board-loops] list failed', error)
+        }
+      })
+  }, [worktreeId, lifetime])
   useEffect(() => {
+    lifetime.active = true
     refresh()
     // Why: a hidden window has nobody reading loop state; change events still refresh at once.
     const timer = window.setInterval(() => {
@@ -35,11 +54,15 @@ export function useBoardLoops(worktreeId: string | null): {
     }, REFRESH_MS)
     window.addEventListener(AUTOMATIONS_CHANGED_EVENT, refresh)
     return () => {
+      lifetime.active = false
+      lifetime.epoch += 1
+      latestRequest.current += 1
       window.clearInterval(timer)
       window.removeEventListener(AUTOMATIONS_CHANGED_EVENT, refresh)
     }
-  }, [refresh])
-  return { loops, refresh }
+  }, [refresh, lifetime])
+  // Why: don't render the previous workspace's rows before the new read settles.
+  return { loops: snapshot.lifetime === lifetime ? snapshot.loops : EMPTY_LOOPS, refresh }
 }
 
 export function notifyAutomationsChanged(): void {

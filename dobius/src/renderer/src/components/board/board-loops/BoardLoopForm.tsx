@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -33,6 +33,7 @@ export function BoardLoopForm({
   onPickTemplate,
   busy,
   onCancel,
+  onChange,
   onSubmit
 }: {
   initial: LoopFormValues
@@ -42,10 +43,18 @@ export function BoardLoopForm({
   onPickTemplate: (template: BoardLoopTemplate) => void
   busy: boolean
   onCancel: () => void
+  onChange?: (form: LoopFormValues) => void
   onSubmit: (form: LoopFormValues) => void
 }): React.JSX.Element {
   const [form, setForm] = useState(initial)
-  const set: SetField = (key, value) => setForm((f) => ({ ...f, [key]: value }))
+  const currentForm = useRef(form)
+  const set: SetField = (key, value) => {
+    // Why: target/stop controls update multiple fields in a single event.
+    const next = { ...currentForm.current, [key]: value }
+    currentForm.current = next
+    setForm(next)
+    onChange?.(next)
+  }
   const targetSummary = describeFormTarget(form, board)
   const consoleCount = targetSummary.kind === 'none' ? 0 : targetSummary.count
   const estimate = loopEstimateLine(form, consoleCount)

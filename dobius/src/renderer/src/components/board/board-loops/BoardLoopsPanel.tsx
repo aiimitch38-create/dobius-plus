@@ -31,7 +31,21 @@ type Draft = { form: LoopFormValues; templateId: string | null }
 export function BoardLoopsPanel({ worktreeId }: { worktreeId: string }): React.JSX.Element {
   const { loops, refresh } = useBoardLoops(worktreeId)
   const board = useAppStore((s) => getBoard(s, worktreeId))
-  const [draft, setDraft] = useState<Draft | null>(null)
+  const [drafts, setDrafts] = useState(() => new Map<string, Draft>())
+  const draft = drafts.get(worktreeId) ?? null
+  // Why: navigation must not retarget an unsaved instruction to another board.
+  // The closure also keeps a completed save from clearing a different board's draft.
+  const setDraft = (next: Draft | null): void => {
+    setDrafts((current) => {
+      const updated = new Map(current)
+      if (next) {
+        updated.set(worktreeId, next)
+      } else {
+        updated.delete(worktreeId)
+      }
+      return updated
+    })
+  }
   const [busy, setBusy] = useState(false)
   const consoles = board.cards.flatMap((c) => (c.kind === 'console' ? [c] : []))
   const consoleCount = consoles.length
@@ -130,13 +144,14 @@ export function BoardLoopsPanel({ worktreeId }: { worktreeId: string }): React.J
       <BoardLoopForm
         // Why: a new template or "from scratch" replaces the whole draft; remount so
         // the form's local state starts from the new values.
-        key={draft.templateId ?? 'scratch'}
+        key={`${worktreeId}:${draft.templateId ?? 'scratch'}`}
         initial={draft.form}
         board={board}
         templateId={draft.templateId}
         onPickTemplate={startFromTemplate}
         busy={busy}
         onCancel={() => setDraft(null)}
+        onChange={(form) => setDraft({ ...draft, form })}
         onSubmit={(form) => void create(form)}
       />
     )
