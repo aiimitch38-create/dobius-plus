@@ -1,3 +1,4 @@
+import { createStoredVertexTask } from './vertex-task-create'
 /* Persistence for Vertex-owned tasks.
  *
  * Follows the same shape as communications/team-store.ts: a JSON file in
@@ -23,7 +24,7 @@ import {
   type VertexTaskInput,
   type VertexTaskPatch,
   type VertexTaskStatus,
-  type VertexWorkBoard,
+  type VertexWorkBoard
 } from '../../shared/vertex-task-types'
 import { SafeJsonFile } from '../storage/safe-json-file'
 import { readReleasingOrphanedClaims, stampClaimOwner } from './vertex-dispatch-recovery'
@@ -61,7 +62,7 @@ function createFile(): SafeJsonFile<VertexTask[]> {
     parse: (raw) =>
       Array.isArray(raw) && raw.every(isUsableTask) ? raw.map(normalizePersistedTask) : undefined,
     fallback: () => [],
-    label: `[vertex] ${FILE_NAME}`,
+    label: `[vertex] ${FILE_NAME}`
   })
 }
 
@@ -70,7 +71,7 @@ function readAll(): VertexTask[] {
   const { status, detail } = file.getStatus()
   if (status === 'unreadable') {
     throw new Error(
-      `The Kanban board file ${filePath()} could not be read (${detail}). The board is read-only until the file is fixed or removed.`,
+      `The Kanban board file ${filePath()} could not be read (${detail}). The board is read-only until the file is fixed or removed.`
     )
   }
   return tasks
@@ -101,7 +102,7 @@ function normalizePersistedTask(task: VertexTask): VertexTask {
     dispatch:
       task.dispatch && assignee?.kind === 'agent'
         ? { ...task.dispatch, agentId: assignee.id, agentName: assignee.name }
-        : task.dispatch,
+        : task.dispatch
   }
 }
 
@@ -109,7 +110,6 @@ export function reloadVertexTasksFromDisk(): VertexTask[] {
   file.invalidate()
   return readReleasingOrphanedClaims(readAll, persist, ORDER_GAP)
 }
-
 
 /** Drop rows that would crash a renderer rather than trusting the file. */
 function isUsableTask(value: unknown): value is VertexTask {
@@ -170,7 +170,7 @@ function normalizeInput(input: VertexTaskInput): VertexTask {
     origin: input.origin
       ? {
           ...input.origin,
-          createdAt: typeof input.origin.createdAt === 'number' ? input.origin.createdAt : now,
+          createdAt: typeof input.origin.createdAt === 'number' ? input.origin.createdAt : now
         }
       : undefined,
     missionId: input.missionId,
@@ -178,7 +178,7 @@ function normalizeInput(input: VertexTaskInput): VertexTask {
     sourceQuote: input.sourceQuote,
     createdBy: input.createdBy,
     createdAt: now,
-    updatedAt: now,
+    updatedAt: now
   }
 }
 
@@ -189,8 +189,29 @@ const workBoard = createWorkBoard({
   readRecovered: () => readReleasingOrphanedClaims(readAll, persist, ORDER_GAP),
   persist,
   columnOf,
-  orderGap: ORDER_GAP,
+  orderGap: ORDER_GAP
 })
+
+function createVertexTask(
+  input: VertexTaskInput,
+  reportId?: string,
+  sourceRevision?: string
+): VertexTask {
+  return createStoredVertexTask(
+    input,
+    { readAll, normalize: normalizeInput, columnOf, persist, orderGap: ORDER_GAP },
+    reportId && sourceRevision ? { reportId, sourceRevision } : undefined
+  )
+}
+
+/** Main-only crash entry; RPC/renderer create inputs cannot set provenance. */
+export function createProcessCrashTask(
+  input: VertexTaskInput,
+  reportId: string,
+  sourceRevision: string
+): VertexTask {
+  return createVertexTask(input, reportId, sourceRevision)
+}
 
 export const vertexTaskStore: VertexWorkBoard = {
   ...workBoard,
@@ -200,26 +221,7 @@ export const vertexTaskStore: VertexWorkBoard = {
     return [...workBoard.readReaping()].sort((a, b) => a.order - b.order)
   },
 
-  create(input: VertexTaskInput): VertexTask {
-    if (!input.title?.trim()) {
-      throw new Error('A task needs a title')
-    }
-    const tasks = [...readAll()]
-    const task = normalizeInput(input)
-    const column = columnOf(tasks, task.status)
-    const last = column.at(-1)
-    task.order = (last?.order ?? 0) + ORDER_GAP
-    tasks.push(task)
-    if (task.parentTaskId) {
-      const parent = tasks.find((t) => t.id === task.parentTaskId)
-      if (parent && !parent.childTaskIds.includes(task.id)) {
-        parent.childTaskIds.push(task.id)
-        parent.updatedAt = task.updatedAt
-      }
-    }
-    persist(tasks)
-    return task
-  },
+  create: createVertexTask,
 
   update(taskId: string, rawPatch: VertexTaskPatch): VertexTask | null {
     const patch = cleanVertexTaskPatch(rawPatch)
@@ -355,11 +357,11 @@ export const vertexTaskStore: VertexWorkBoard = {
           parentTaskId: t.parentTaskId === taskId ? undefined : t.parentTaskId,
           childTaskIds: t.childTaskIds.filter((id) => id !== taskId),
           dependencies: t.dependencies.filter((id) => id !== taskId),
-          updatedAt: now,
+          updatedAt: now
         }
       })
     persist(next)
     removeVertexTaskAttachmentDir(taskId)
     return true
-  },
+  }
 }

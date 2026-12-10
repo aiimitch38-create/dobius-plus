@@ -1,3 +1,18 @@
+import type {
+  VertexTaskDispatch,
+  VertexTaskAutoFix,
+  VertexTaskProvenance,
+  VertexTaskOrigin,
+  VertexTaskKitchen
+} from './vertex-task-dispatch-types'
+export type {
+  VertexTaskDispatch,
+  VertexTaskAutoFix,
+  VertexTaskProvenance,
+  VertexTaskOrigin,
+  VertexTaskKitchen
+} from './vertex-task-dispatch-types'
+
 /* Vertex-owned tasks.
  *
  * NOT the same thing as `task-providers.ts`. That module models tasks that
@@ -45,14 +60,14 @@ export const VERTEX_TASK_STATUSES: readonly VertexTaskStatus[] = [
   'blocked',
   'review',
   'testing',
-  'done',
+  'done'
 ]
 export const VERTEX_TASK_DESTINATIONS: readonly VertexTaskDestination[] = ['system', 'asana']
 export const VERTEX_TASK_PRIORITIES: readonly VertexTaskPriority[] = [
   'low',
   'medium',
   'high',
-  'urgent',
+  'urgent'
 ]
 export const VERTEX_TASK_TYPES: readonly VertexTaskType[] = [
   'feature',
@@ -61,7 +76,7 @@ export const VERTEX_TASK_TYPES: readonly VertexTaskType[] = [
   'ai',
   'security',
   'infra',
-  'bug',
+  'bug'
 ]
 
 /** Who a task is on. `agentId` points at a Dobius custom agent (agents-store);
@@ -115,7 +130,9 @@ export const VERTEX_TASK_ATTACHMENT_KINDS = ['proof', 'screenshot'] as const
 export type VertexTaskAttachmentKind = (typeof VERTEX_TASK_ATTACHMENT_KINDS)[number]
 
 export function isVertexTaskAttachmentKind(value: unknown): value is VertexTaskAttachmentKind {
-  return typeof value === 'string' && (VERTEX_TASK_ATTACHMENT_KINDS as readonly string[]).includes(value)
+  return (
+    typeof value === 'string' && (VERTEX_TASK_ATTACHMENT_KINDS as readonly string[]).includes(value)
+  )
 }
 
 /** Proof images a single `tasks complete --proof` may carry. */
@@ -125,7 +142,7 @@ export const VERTEX_TASK_ATTACHMENT_EXT = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
   'image/webp': 'webp',
-  'image/gif': 'gif',
+  'image/gif': 'gif'
 } as const
 
 export type VertexTaskAttachmentMime = keyof typeof VERTEX_TASK_ATTACHMENT_EXT
@@ -152,16 +169,41 @@ export type VertexTaskAttachmentInput = {
  * it is none of the allowlisted formats, whatever the file name claims. */
 export function sniffVertexTaskAttachmentMime(bytes: Uint8Array): VertexTaskAttachmentMime | null {
   const at = (i: number): number => bytes[i] ?? -1
-  if (at(0) === 0x89 && at(1) === 0x50 && at(2) === 0x4e && at(3) === 0x47 && at(4) === 0x0d && at(5) === 0x0a && at(6) === 0x1a && at(7) === 0x0a) {
+  if (
+    at(0) === 0x89 &&
+    at(1) === 0x50 &&
+    at(2) === 0x4e &&
+    at(3) === 0x47 &&
+    at(4) === 0x0d &&
+    at(5) === 0x0a &&
+    at(6) === 0x1a &&
+    at(7) === 0x0a
+  ) {
     return 'image/png'
   }
   if (at(0) === 0xff && at(1) === 0xd8 && at(2) === 0xff) {
     return 'image/jpeg'
   }
-  if (at(0) === 0x47 && at(1) === 0x49 && at(2) === 0x46 && at(3) === 0x38 && (at(4) === 0x37 || at(4) === 0x39) && at(5) === 0x61) {
+  if (
+    at(0) === 0x47 &&
+    at(1) === 0x49 &&
+    at(2) === 0x46 &&
+    at(3) === 0x38 &&
+    (at(4) === 0x37 || at(4) === 0x39) &&
+    at(5) === 0x61
+  ) {
     return 'image/gif'
   }
-  if (at(0) === 0x52 && at(1) === 0x49 && at(2) === 0x46 && at(3) === 0x46 && at(8) === 0x57 && at(9) === 0x45 && at(10) === 0x42 && at(11) === 0x50) {
+  if (
+    at(0) === 0x52 &&
+    at(1) === 0x49 &&
+    at(2) === 0x46 &&
+    at(3) === 0x46 &&
+    at(8) === 0x57 &&
+    at(9) === 0x45 &&
+    at(10) === 0x42 &&
+    at(11) === 0x50
+  ) {
     return 'image/webp'
   }
   return null
@@ -176,31 +218,6 @@ export const VERTEX_DISPATCH_MAX_ATTEMPTS = 2
  * Lives ON the task rather than in a side ledger so the board can show it:
  * "assigned" with no visible progress was the exact thing that made the old
  * flow untrustworthy. `attempts` drives dead-lettering after repeated failure. */
-export type VertexTaskDispatch = {
-  status: 'running' | 'succeeded' | 'failed' | 'dead'
-  agentId: string
-  agentName: string
-  runId?: string
-  attempts: number
-  /** Main process that holds a 'running' claim. Stamped by the store, never
-   *  by the renderer, so a claim whose process died can be told apart from
-   *  one another live instance (dev builds share userData) is still running. */
-  ownerPid?: number
-  ownerSessionId?: string
-  /** Window whose dispatcher holds the claim, stamped by main from the IPC
-   *  sender, so that window can report which of its claims it still awaits. */
-  ownerWebContentsId?: number
-  updatedAt: number
-  /** Failure summary, surfaced in the UI. Never a stack trace. */
-  error?: string
-  /** What the run actually billed. Recorded because the budget option is a
-   *  trigger rather than a hard ceiling — an observed run billed $0.76
-   *  against a $0.50 cap. */
-  costUsd?: number | null
-  /** The agent's own closing message, shown on the task so there is something
-   *  to read besides a status dot. */
-  report?: string
-}
 
 /** What main's bug auto-fix did with a bug card. Written only by main
  * (renderer patches drop it), so it doubles as the "never twice" mark.
@@ -211,65 +228,6 @@ export type VertexTaskDispatch = {
  * 'ended'    that agent is no longer running in its workspace
  * 'skipped'  not started, and never will be (see `reason`)
  * 'failed'   the start failed; never retried automatically (see `reason`) */
-export type VertexTaskAutoFix = {
-  status: 'queued' | 'starting' | 'dispatched' | 'ended' | 'skipped' | 'failed'
-  queuedAt: number
-  updatedAt: number
-  /** Launch identity, written before the workspace is created. */
-  repoId?: string
-  worktreeName?: string
-  startedAt?: number
-  worktreeId?: string
-  worktreePath?: string
-  branch?: string
-  agent?: string
-  /** Plain-English reason for 'skipped' / 'failed', or a start warning. */
-  reason?: string
-}
-
-/** What main's kitchen manager did with a card Carson marked for it. Only
- * main writes it, and only the operator IPC (vertexTasks:setKitchen) creates
- * it, so an agent or the CLI can never send a card to the kitchen.
- *
- * 'marked'   Carson opted the card in; waiting for the kitchen to be on, the
- *            crew to be running and a free cook
- * 'starting' the card was claimed and its workspace is being created (a start
- *            cut short by a quit is never adopted: it is stopped and blocked)
- * 'cooking'  a cook (a restricted Claude agent) is working in `worktreeId`
- * 'review'   the cook finished; the card was moved to Review for Carson
- * 'blocked'  the cook was stopped after its one restart (see `reason`)
- * 'stopped'  the card was moved or deleted while cooking; the cook was stopped
- * 'failed'   never started (see `reason`); Carson may mark it again */
-export type VertexTaskKitchen = {
-  status: 'marked' | 'starting' | 'cooking' | 'review' | 'blocked' | 'stopped' | 'failed'
-  markedAt: number
-  updatedAt: number
-  /** The card's text when Carson marked it, copied by main from the stored
-   *  card. Every cook prompt (first start and restart) is built from this
-   *  copy alone, so a later edit to the card, by an agent or anyone, never
-   *  changes what the cook is told. */
-  title?: string
-  description?: string
-  /** The card's project and the one repo it resolved to when Carson marked
-   *  it. A cook only ever starts or restarts in this repo; the card's live
-   *  projectId is never read again. */
-  projectId?: string
-  repoId?: string
-  /** Written before the workspace is created. */
-  worktreeName?: string
-  /** When the current attempt started. */
-  startedAt?: number
-  /** 1 for the first run, 2 after the one restart. Written before a restart. */
-  attempt?: number
-  worktreeId?: string
-  worktreePath?: string
-  branch?: string
-  /** Plain-English reason for 'blocked' / 'stopped' / 'failed' or a restart. */
-  reason?: string
-  /** Why the cook is being stopped, while its terminals could not be stopped
-   *  yet. The card keeps its slot and the stop is tried again on every pump. */
-  stopPending?: string
-}
 
 /** The answer to Carson's "Send to kitchen" / "Remove". `error` is a short
  *  line the card shows to Carson (it may name the card's project). */
@@ -325,14 +283,6 @@ export type VertexTaskOpResult =
   | { ok: true; task: VertexTask }
   | { ok: false; reason: VertexTaskRefusal }
 
-export type VertexTaskOrigin = {
-  kind: 'user' | 'agent' | 'manual'
-  name: string
-  /** Short source note, never a raw sensitive transcript. */
-  note?: string
-  createdAt: number
-}
-
 export type VertexTask = {
   id: string
   title: string
@@ -368,7 +318,7 @@ export type VertexTask = {
   dispatch?: VertexTaskDispatch
   /** Stamped by main only, never taken from a caller: 'operator-ui' means the
    *  card was filed from the top frame of a first-party Dobius+ window. */
-  provenance?: { channel: 'operator-ui'; at: number }
+  provenance?: VertexTaskProvenance
   /** Set by main's bug auto-fix; absent means never considered. */
   autoFix?: VertexTaskAutoFix
   /** Set by the operator's "Send to kitchen" and then by main's kitchen
@@ -437,9 +387,7 @@ export type VertexTaskListFilter = {
 
 /** Every field a caller may change. `id`, `createdAt` and `order` are excluded:
  * identity is immutable, and ordering only ever changes through move(). */
-export type VertexTaskPatch = Partial<
-  Omit<VertexTask, 'id' | 'createdAt' | 'updatedAt' | 'order'>
->
+export type VertexTaskPatch = Partial<Omit<VertexTask, 'id' | 'createdAt' | 'updatedAt' | 'order'>>
 
 /**
  * The single seam between the Kanban UI and storage.

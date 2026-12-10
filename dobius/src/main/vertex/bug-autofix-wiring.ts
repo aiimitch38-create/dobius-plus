@@ -1,7 +1,15 @@
 /* Connects bug-autofix.ts to the real store, settings, Pause crew gate and
  * runtime. Split out so the decision logic stays testable without Electron. */
 
-import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
+import {
+  constants,
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  realpathSync,
+  writeFileSync
+} from 'node:fs'
 import { basename, join, sep } from 'node:path'
 
 import { blockExecutionOrigin, checkExecutionAdmission } from '../agents/execution-gate'
@@ -9,10 +17,20 @@ import { readLeadConfig } from '../leads/lead-config'
 import type { DobiusRuntimeService } from '../runtime/dobius-runtime'
 import type { Store } from '../persistence'
 import { buildBugFixStartup, BUG_FIX_AGENT } from './bug-autofix-claude-profile'
-import { configureBugAutoFix, disposeBugAutoFix, type BugAutoFixWorktree } from './bug-autofix'
+import {
+  configureBugAutoFix,
+  disposeBugAutoFix,
+  onVertexTaskCreated,
+  type BugAutoFixWorktree
+} from './bug-autofix'
+import {
+  configureCrashInvestigation,
+  onProcessCrashReport
+} from '../crash-reporting/crash-investigation'
+import type { CrashReportStore } from '../crash-reporting/crash-report-store'
 import { BUG_FIX_EVIDENCE_DIR } from '../../shared/bug-fix-agent-profile'
 import { isInsideAttachmentsRoot, vertexAttachmentsRoot } from './vertex-attachment-paths'
-import { vertexTaskStore } from './vertex-task-store'
+import { createProcessCrashTask, vertexTaskStore } from './vertex-task-store'
 
 export function projectIdOf(repoPath: string): string | null {
   try {
@@ -104,7 +122,11 @@ export function copyBugEvidence(screenshots: readonly string[], worktreePath: st
   }
 }
 
-export function wireBugAutoFix(store: Store, runtime: DobiusRuntimeService): void {
+export function wireBugAutoFix(
+  store: Store,
+  runtime: DobiusRuntimeService,
+  reports?: CrashReportStore
+): void {
   configureBugAutoFix({
     listTasks: () => vertexTaskStore.list(),
     updateTask: (taskId, patch) => vertexTaskStore.update(taskId, patch),
@@ -142,10 +164,11 @@ export function wireBugAutoFix(store: Store, runtime: DobiusRuntimeService): voi
       return false
     },
     findWorktree: (repoId, name) => findManagedWorktreeByName(runtime, repoId, name),
-    createWorktree: async ({ repoId, name, prompt, comment, screenshots }) => {
+    createWorktree: async ({ repoId, name, prompt, comment, screenshots, baseRevision }) => {
       const result = await runtime.createManagedWorktree({
         repoSelector: repoId,
         name,
+        ...(baseRevision ? { baseBranch: baseRevision } : {}),
         comment,
         // Why an explicit startup: the normal launch uses Carson's default args,
         // which include --dangerously-skip-permissions. See the profile file.
@@ -169,10 +192,50 @@ export function wireBugAutoFix(store: Store, runtime: DobiusRuntimeService): voi
       return { ...toFound(result.worktree), warning: result.warning }
     }
   })
+  configureCrashInvestigation({
+    enabled: () => store.getSettings().bugAutoFixEnabled !== false,
+    projectId: () => {
+      // Why: a crash belongs to Dobius itself, never whichever customer project is visible.
+      const repos = runtime
+        .listRepos()
+        .filter(
+          (repo) =>
+            repo.gitRemoteIdentity?.canonicalKey === 'github.com/statusdigitalmarketing/dobius-plus'
+        )
+      return repos.length === 1 ? projectIdOf(repos[0].path) : null
+    },
+    list: () => vertexTaskStore.list(),
+    create: createProcessCrashTask,
+    queue: onVertexTaskCreated
+  })
+  try {
+    // Why: the crash dialog may already have dismissed the report when a
+    // previous process died after atomically creating its incident card.
+    for (const task of vertexTaskStore.list() ?? []) {
+      if (task.provenance?.channel === 'process-crash' && !task.autoFix && task.status === 'todo') {
+        onVertexTaskCreated(task)
+      }
+    }
+  } catch (error) {
+    console.error('[crash-investigation] incident recovery failed:', error)
+  }
+  // Why: a persisted report can precede runtime wiring. Reuse its durable id
+  // and the same queue; boot recovery needs no additional timer or scheduler.
+  void reports
+    ?.listRecent()
+    .then((recent) => {
+      for (const report of recent) {
+        if (report.status === 'pending') {
+          onProcessCrashReport(report)
+        }
+      }
+    })
+    .catch((error) => console.error('[crash-investigation] recovery failed:', error))
 }
 
 /** App quit: stop pumping, and refuse any fix whose workspace is still being made. */
 export function shutdownBugAutoFix(): void {
+  configureCrashInvestigation(null)
   blockExecutionOrigin('bug-report')
   disposeBugAutoFix()
 }

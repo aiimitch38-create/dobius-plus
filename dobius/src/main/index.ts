@@ -198,6 +198,7 @@ import {
   buildSuppressedProcessGoneBreadcrumbData
 } from './crash-reporting/process-gone-diagnostics'
 import { getProcessGoneDedupeKey, processGoneDedupe } from './crash-reporting/process-gone-dedupe'
+import { onProcessCrashReport } from './crash-reporting/crash-investigation'
 import {
   advanceSyntheticTitleSpinnerEntries,
   type SyntheticTitleSpinnerEntry
@@ -1312,6 +1313,12 @@ function recordProcessGoneCrash(
       // Why: breadcrumbs stay memory-only during normal operation. Persist a
       // snapshot only after Electron reports a crash-like process exit.
       breadcrumbs: getCrashBreadcrumbSnapshot()
+    })
+    .then((report) => {
+      recordCrashBreadcrumb('crash_investigation', {
+        reportId: report.id,
+        result: onProcessCrashReport(report)
+      })
     })
     .catch((error) => {
       console.error('[crash-reporting] Failed to persist crash report:', error)

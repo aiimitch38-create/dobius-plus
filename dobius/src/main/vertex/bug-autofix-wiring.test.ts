@@ -14,9 +14,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { BugAutoFixDeps } from './bug-autofix'
 
-const { configureBugAutoFix } = vi.hoisted(() => ({ configureBugAutoFix: vi.fn() }))
-vi.mock('./bug-autofix', () => ({ configureBugAutoFix, disposeBugAutoFix: vi.fn() }))
-vi.mock('./vertex-task-store', () => ({ vertexTaskStore: { list: vi.fn(), update: vi.fn() } }))
+const { configureBugAutoFix, queuedIncident, savedTasks } = vi.hoisted(() => ({
+  configureBugAutoFix: vi.fn(),
+  queuedIncident: vi.fn(() => true),
+  savedTasks: vi.fn(() => [])
+}))
+vi.mock('./bug-autofix', () => ({
+  configureBugAutoFix,
+  disposeBugAutoFix: vi.fn(),
+  onVertexTaskCreated: queuedIncident
+}))
+vi.mock('./vertex-task-store', () => ({
+  vertexTaskStore: { list: savedTasks, update: vi.fn() },
+  createProcessCrashTask: vi.fn()
+}))
 vi.mock('../leads/lead-config', () => ({ readLeadConfig: vi.fn() }))
 vi.mock('../storage/user-data-root', () => ({ getUserDataRoot: () => '/ud' }))
 vi.mock('../agents/execution-gate', () => ({
@@ -33,7 +44,42 @@ function wire(runtime: Record<string, unknown>): BugAutoFixDeps {
   return configureBugAutoFix.mock.calls.at(-1)?.[0] as BugAutoFixDeps
 }
 
-beforeEach(() => configureBugAutoFix.mockClear())
+beforeEach(() => {
+  configureBugAutoFix.mockClear()
+  queuedIncident.mockClear()
+  savedTasks.mockReset().mockReturnValue([])
+})
+
+it('recovers trusted cards interrupted before queueing even after their crash report was dismissed', () => {
+  const incident = {
+    id: 'incident-card',
+    status: 'todo',
+    provenance: {
+      channel: 'process-crash',
+      reportId: 'report-1',
+      projectId: 'dobius-plus',
+      sourceRevision: 'c798d5b6',
+      at: 1
+    }
+  }
+  savedTasks.mockReturnValueOnce([incident] as never)
+  wire({})
+  expect(queuedIncident).toHaveBeenCalledExactlyOnceWith(incident)
+})
+
+it('does not recover ordinary cards or restart already queued/dispatched incidents', () => {
+  savedTasks.mockReturnValueOnce([
+    { id: 'ordinary', status: 'todo' },
+    {
+      id: 'started',
+      status: 'todo',
+      provenance: { channel: 'process-crash' },
+      autoFix: { status: 'dispatched' }
+    }
+  ] as never)
+  wire({})
+  expect(queuedIncident).not.toHaveBeenCalled()
+})
 
 describe('bug auto-fix wiring: liveness', () => {
   it('asks for fresh PTY liveness and counts a truncated list as running', async () => {

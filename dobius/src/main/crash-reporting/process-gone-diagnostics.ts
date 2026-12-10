@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { readBuildSourceIdentity } from './build-source-identity'
 import {
   sanitizeCrashReportDetails,
   type CrashReportBreadcrumbData,
@@ -115,7 +116,8 @@ export function buildProcessGoneCrashDetails(details: Record<string, unknown>): 
   // Capture Electron process buckets at process-gone time before recovery reloads.
   return {
     ...sanitizedDetails,
-    ...getProcessGoneMetricDetails()
+    ...getProcessGoneMetricDetails(),
+    ...readBuildSourceIdentity(process.resourcesPath)
   }
 }
 

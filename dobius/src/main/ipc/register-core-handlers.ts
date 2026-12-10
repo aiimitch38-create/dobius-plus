@@ -161,7 +161,7 @@ export function registerCoreHandlers(
     }
   })
   // Why before the guard: like the dispatcher above, it must use this call's runtime.
-  wireBugAutoFix(store, runtime)
+  wireBugAutoFix(store, runtime, crashReports)
   wireKitchen(store, runtime)
   if (registered) {
     return
