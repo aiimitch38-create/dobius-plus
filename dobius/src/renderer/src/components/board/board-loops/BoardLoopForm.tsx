@@ -21,6 +21,9 @@ import {
   type SetField
 } from './loop-form-ui'
 import { LoopToggle } from './LoopToggle'
+import { BoardLoopScope } from './BoardLoopScope'
+import type { LoopWorkspace } from '../../../../../shared/automation-loop-scope'
+const NO_WORKSPACES: readonly LoopWorkspace[] = []
 
 // Layout mirrors the reference loop form (sym-loops-form-*.png): section labels,
 // WHEN option cards, TARGET radio rows, a bordered STOP box with toggles, and a
@@ -29,6 +32,8 @@ import { LoopToggle } from './LoopToggle'
 export function BoardLoopForm({
   initial,
   board,
+  contextBoard,
+  workspaces = NO_WORKSPACES,
   templateId,
   onPickTemplate,
   busy,
@@ -38,6 +43,8 @@ export function BoardLoopForm({
 }: {
   initial: LoopFormValues
   board: BoardShape
+  contextBoard?: BoardShape
+  workspaces?: readonly LoopWorkspace[]
   /** Template the form started from (highlights its pill); null = from scratch. */
   templateId: string | null
   onPickTemplate: (template: BoardLoopTemplate) => void
@@ -110,9 +117,10 @@ export function BoardLoopForm({
         </Hint>
       </section>
 
+      <BoardLoopScope form={form} set={set} workspaces={workspaces} />
       <BoardLoopFormWhen form={form} set={set} />
       <BoardLoopFormTarget form={form} set={set} board={board} />
-      <BoardLoopFormStop form={form} set={set} board={board} />
+      <BoardLoopFormStop form={form} set={set} board={contextBoard ?? board} />
 
       <section className="flex flex-col gap-3">
         <SectionLabel>{translate('board.loops.section.behavior', 'Behavior')}</SectionLabel>
@@ -129,7 +137,7 @@ export function BoardLoopForm({
             <Hint>
               {translate(
                 'board.loops.field.backgroundHint',
-                'This board’s consoles stay live when you switch repos. With this on, the loop keeps firing into them too. Off, it pauses with the tab and catches up when you return.'
+                'With this on, the loop keeps running when you switch projects. Off, it waits until a board inside its saved execution scope is visible.'
               )}
             </Hint>
           </div>

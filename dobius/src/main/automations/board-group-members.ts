@@ -1,6 +1,7 @@
 // Reads Board groups straight from the persisted UI payload (boardsByWorktree,
 // written by the renderer's board slice) so main never keeps a second copy.
 import type { AutomationLoop, AutomationLoopTarget } from '../../shared/automations-types'
+import { loopScopeWorkspaceIds, type LoopWorkspace } from '../../shared/automation-loop-scope'
 
 type Raw = Record<string, unknown>
 const isObj = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -164,6 +165,22 @@ export function orchestratorWiredTabIds(
 }
 
 /** Every console tab a loop addresses right now. */
-export function loopTabIdsFromBoards(boardsByWorktree: unknown, loop: AutomationLoop): string[] {
-  return loopTargetTabIdsFromBoards(boardsByWorktree, loop.trigger.target, loop.worktreeId)
+export function loopTabIdsFromBoards(
+  boardsByWorktree: unknown,
+  loop: AutomationLoop,
+  workspaces: readonly LoopWorkspace[] = []
+): string[] {
+  return [
+    ...new Set(
+      loopScopeWorkspaceIds(loop, workspaces).flatMap((worktreeId) => {
+        const ids = loopTargetTabIdsFromBoards(boardsByWorktree, loop.trigger.target, worktreeId)
+        // Legacy single-tab targets retain their behavior; scoped targets cannot escape membership.
+        if (!loop.scope) {
+          return ids
+        }
+        const members = new Set(boardConsoleTabIds(boardsByWorktree, worktreeId))
+        return ids.filter((id) => members.has(id))
+      })
+    )
+  ]
 }

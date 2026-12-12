@@ -1,4 +1,5 @@
 import { withLoopExtras } from './automation-loop-extras'
+import { normalizeLoopScope } from './automation-loop-scope'
 import { normalizeLoopTarget as normalizeTarget } from './automation-loop-target'
 import type {
   AutomationLoop,
@@ -196,7 +197,15 @@ function normalizeTrigger(raw: unknown): AutomationLoopTrigger | null {
 
 /** Validates a persisted loop; null means "not a runnable loop" (legacy or corrupt). */
 export function normalizeAutomationLoop(raw: unknown): AutomationLoop | null {
-  if (!isObj(raw) || !isStr(raw.worktreeId)) {
+  if (!isObj(raw)) {
+    return null
+  }
+  const scope = raw.scope === undefined ? undefined : normalizeLoopScope(raw.scope)
+  if (scope === null || (!scope && !isStr(raw.worktreeId))) {
+    return null
+  }
+  const contextWorktreeId = isStr(raw.contextWorktreeId) ? raw.contextWorktreeId : undefined
+  if (scope && (raw.stopCommand || raw.stopGoalCardId) && !contextWorktreeId) {
     return null
   }
   const trigger = normalizeTrigger(raw.trigger)
@@ -209,7 +218,9 @@ export function normalizeAutomationLoop(raw: unknown): AutomationLoop | null {
       ? Math.max(LOOP_MIN_SCHEDULE_MS, raw.stopAfterMs)
       : undefined
   return withLoopExtras(raw, {
-    worktreeId: raw.worktreeId,
+    worktreeId: scope ? '' : (raw.worktreeId as string),
+    ...(scope ? { scope } : {}),
+    ...(scope && contextWorktreeId ? { contextWorktreeId } : {}),
     trigger,
     ...(stopAfterMs ? { stopAfterMs } : {}),
     state: {

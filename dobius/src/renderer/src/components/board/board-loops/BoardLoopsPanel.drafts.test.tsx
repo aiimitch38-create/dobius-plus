@@ -17,7 +17,18 @@ const { boards, api } = vi.hoisted(() => ({
   ),
   api: { list: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() }
 }))
-vi.mock('@/store', () => ({ useAppStore: (select: (state: object) => unknown) => select({}) }))
+vi.mock('@/store', () => ({
+  useAppStore: (select: (state: object) => unknown) =>
+    select({
+      boardsByWorktree: boards,
+      repos: ['A', 'B'].map((id) => ({ id, path: `/${id}`, displayName: id, addedAt: 1 })),
+      projectHostSetups: ['A', 'B'].map((id) => ({
+        repoId: id,
+        projectId: `project-${id}`,
+        hostId: 'local'
+      }))
+    })
+}))
 vi.mock('@/store/slices/board', () => ({ getBoard: (_: unknown, id: string) => boards[id] }))
 vi.mock('@/i18n/i18n', () => ({ translate: (_: string, fallback: string) => fallback }))
 vi.mock('@/lib/utils', () => ({ cn: (...names: unknown[]) => names.filter(Boolean).join(' ') }))
@@ -69,13 +80,50 @@ vi.mock('@/components/ui/checkbox', () => ({
   )
 }))
 vi.mock('@/components/ui/select', () => {
-  const Wrapper = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>
+  const Wrapper = ({ children }: { children?: React.ReactNode }) => <>{children}</>
   return {
-    Select: Wrapper,
+    Select: ({
+      children,
+      value,
+      onValueChange
+    }: {
+      children?: React.ReactNode
+      value: string
+      onValueChange: (value: string) => void
+    }) => {
+      const trigger = React.Children.toArray(children).find(
+        (child) =>
+          React.isValidElement(child) && (child.props as Record<string, unknown>)['aria-label']
+      )
+      const label = React.isValidElement(trigger)
+        ? ((trigger.props as Record<string, unknown>)['aria-label'] as string)
+        : undefined
+      return (
+        <select
+          aria-label={label}
+          value={value}
+          onChange={(event) => onValueChange(event.target.value)}
+        >
+          {children}
+        </select>
+      )
+    },
     SelectContent: Wrapper,
-    SelectItem: Wrapper,
-    SelectTrigger: Wrapper,
-    SelectValue: Wrapper
+    SelectItem: ({
+      children,
+      value,
+      disabled
+    }: {
+      children?: React.ReactNode
+      value: string
+      disabled?: boolean
+    }) => (
+      <option value={value} disabled={disabled}>
+        {children}
+      </option>
+    ),
+    SelectTrigger: () => null,
+    SelectValue: () => null
   }
 })
 vi.mock('./BoardLoopFormWhen', () => ({ BoardLoopFormWhen: () => null }))
@@ -125,6 +173,13 @@ describe('actual Loops panel and form draft lifetime', () => {
         } as Automation
       ])
     )
+  }
+  const select = async (label: string, value: string): Promise<void> => {
+    const element = host.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!
+    await act(async () => {
+      element.value = value
+      element.dispatchEvent(new Event('change', { bubbles: true }))
+    })
   }
 
   beforeEach(() => {
@@ -236,5 +291,99 @@ describe('actual Loops panel and form draft lifetime', () => {
     )
     await render('A')
     expect(host.querySelector('#board-loop-instruction')).toBeNull()
+  })
+
+  it('saves explicit global scope without binding it to the open project', async () => {
+    api.create.mockResolvedValue({ id: 'global' })
+    api.update.mockResolvedValue({})
+    await render('A')
+    await click('Start from scratch')
+    await edit('board-loop-instruction', 'Global instruction')
+    await select('Execution scope', 'all')
+    expect(host.querySelector<HTMLTextAreaElement>('#board-loop-instruction')?.value).toBe(
+      'Global instruction'
+    )
+    await click('Create loop')
+    expect(api.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: '',
+        workspaceId: null,
+        runContext: null,
+        enabled: false
+      })
+    )
+    const saved = api.update.mock.calls[0][0].updates.loop
+    expect(saved).toMatchObject({ worktreeId: '', scope: { type: 'all-consoles' } })
+    expect(saved.contextWorktreeId).toBeUndefined()
+    await render('B')
+    await act(async () =>
+      pending.at(-1)!([
+        { id: 'global', name: 'Global saved', enabled: true, loop: saved } as Automation
+      ])
+    )
+    expect(host.textContent).toContain('Global saved')
+    expect(host.textContent).toContain('All Dobius consoles')
+    await act(async () => root.unmount())
+    root = createRoot(host)
+    await render('B')
+    await act(async () =>
+      pending.at(-1)!([
+        {
+          id: 'global',
+          name: 'Reloaded global',
+          enabled: true,
+          loop: JSON.parse(JSON.stringify(saved))
+        } as Automation
+      ])
+    )
+    expect(host.textContent).toContain('Reloaded global')
+    expect(host.textContent).toContain('All Dobius consoles')
+  })
+
+  it('persists selected project/host through navigation and keeps list filters read-only', async () => {
+    api.create.mockResolvedValue({ id: 'project-loop' })
+    api.update.mockResolvedValue({})
+    await render('A')
+    await click('Start from scratch')
+    await edit('board-loop-instruction', 'Project A instruction')
+    const projectKey = JSON.stringify(['project-A', 'local'])
+    await select('Execution scope', projectKey)
+    await render('B')
+    await render('A')
+    expect(
+      host.querySelector<HTMLSelectElement>('select[aria-label="Execution scope"]')?.value
+    ).toBe(projectKey)
+    await click('Create loop')
+    const saved = api.update.mock.calls[0][0].updates.loop
+    expect(saved).toMatchObject({
+      worktreeId: '',
+      scope: { type: 'project', projectId: 'project-A', hostId: 'local' }
+    })
+    await render('B')
+    await act(async () =>
+      pending.at(-1)!([
+        { id: 'project-loop', name: 'Project A saved', enabled: false, loop: saved } as Automation
+      ])
+    )
+    expect(host.textContent).not.toContain('Project A saved')
+    const writes = api.update.mock.calls.length
+    await select('Show loops', 'all')
+    expect(host.textContent).toContain('Project A saved')
+    await select('Show loops', JSON.stringify(['project-B', 'local']))
+    expect(host.textContent).not.toContain('Project A saved')
+    expect(api.update).toHaveBeenCalledTimes(writes)
+  })
+
+  it('shows loading, error and retry without altering saved loops', async () => {
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+    api.list.mockRejectedValueOnce(new Error('offline'))
+    await render('A')
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Could not load loops')
+    await click('Retry')
+    await act(async () => pending.at(-1)!([]))
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    expect(host.textContent).toContain('Start from scratch')
+    expect(api.update).not.toHaveBeenCalled()
+    errorLog.mockRestore()
   })
 })

@@ -2,6 +2,12 @@
 // Re-exported from automations-types so existing imports keep working.
 export type AutomationLoopTriggerKind = 'on-idle' | 'on-output-match' | 'goal' | 'schedule'
 
+/** Absent scope retains the original single-board behavior. Project scope is
+ * host-specific; only an explicit all-consoles choice crosses hosts. */
+export type AutomationLoopScope =
+  | { type: 'all-consoles' }
+  | { type: 'project'; projectId: string; hostId: string }
+
 /** Board loop target: one console tab, every console in a Board group, or
  *  every console on the board (resolved at fire time, so later consoles count). */
 export type AutomationLoopTarget =
@@ -58,6 +64,9 @@ export type AutomationLoopState = {
  *  of its rrule; absent on every pre-loop automation, which stays schedule-driven. */
 export type AutomationLoop = {
   worktreeId: string
+  scope?: AutomationLoopScope
+  /** Explicit workspace for command/goal-card stops on a scoped loop. */
+  contextWorktreeId?: string
   trigger: AutomationLoopTrigger
   state: AutomationLoopState
   /** Time-limit stop: the loop retires this long after it was created. */

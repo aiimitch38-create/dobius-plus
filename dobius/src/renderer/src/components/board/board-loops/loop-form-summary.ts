@@ -16,14 +16,14 @@ import {
 
 /** What the form's target reaches right now, in words the summary can use. */
 export type LoopTargetSummary =
-  | { kind: 'board'; count: number }
+  | { kind: 'board'; count: number; scope?: 'all-consoles' | 'project' }
   | { kind: 'orchestrator'; name: string; count: number }
   | { kind: 'group'; name: string; count: number }
   | { kind: 'picked'; count: number; title: string | null }
   | { kind: 'none' }
 
 export function describeFormTarget(
-  form: Pick<LoopFormValues, 'targetKey' | 'pickedTabIds'>,
+  form: Pick<LoopFormValues, 'targetKey' | 'pickedTabIds' | 'scope'>,
   board: Pick<BoardState, 'cards' | 'groups'>
 ): LoopTargetSummary {
   const target = formTarget(form)
@@ -32,7 +32,7 @@ export function describeFormTarget(
   }
   const count = loopTargetTabIds(target, board as BoardState).length
   if (form.targetKey === BOARD_TARGET_KEY) {
-    return { kind: 'board', count }
+    return { kind: 'board', count, ...(form.scope ? { scope: form.scope.type } : {}) }
   }
   if (target.type === 'orchestrator') {
     const card = board.cards.find((c) => c.id === target.cardId)
@@ -69,6 +69,18 @@ export function formatInterval(minutes: number): string {
 function targetPhrase(target: LoopTargetSummary): string {
   switch (target.kind) {
     case 'board':
+      if (target.scope === 'all-consoles') {
+        return translate(
+          'board.loops.summary.target.global',
+          'every Dobius console on this runtime and its SSH hosts'
+        )
+      }
+      if (target.scope === 'project') {
+        return translate(
+          'board.loops.summary.target.project',
+          'every console in the selected project on its saved host'
+        )
+      }
       return translate('board.loops.summary.target.board', 'every console on the board')
     case 'orchestrator':
       return translate(

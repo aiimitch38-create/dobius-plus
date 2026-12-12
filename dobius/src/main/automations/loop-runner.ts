@@ -9,11 +9,9 @@ import { admitLoopFire, normalizeAutomationLoop } from '../../shared/automation-
 import { loopTimeUp, scheduleDue } from '../../shared/automation-loop-schedule'
 import { stopStateAfterRun } from '../../shared/automation-loop-stop'
 import { checkExecutionAdmission } from '../agents/execution-gate'
-import {
-  boardGroupTabIdsByName,
-  goalCardComplete,
-  loopTabIdsFromBoards
-} from './board-group-members'
+import { boardGroupTabIdsByName, goalCardComplete } from './board-group-members'
+import { resolveLoopTabIds, loopVisibleWorkspaceIds, loopWorkspaces } from './loop-execution-scope'
+import { loopContextAllowed, loopContextWorkspace } from '../../shared/automation-loop-scope'
 import { setCustomGroupResolver } from '../runtime/orchestration/groups'
 import type { LoopDeliveryStatus, LoopTerminals } from './loop-terminals'
 import { tickOutputMatch, type OutputMatchHost } from './loop-output-match'
@@ -57,7 +55,7 @@ export class LoopRunner {
   private readonly outputMatchHost: OutputMatchHost = {
     fire: (...args) => this.fire(...args),
     saveState: (...args) => this.saveState(...args),
-    resolveTabIds: (loop) => loopTabIdsFromBoards(this.store.getUI().boardsByWorktree, loop),
+    resolveTabIds: (loop) => resolveLoopTabIds(this.store, loop),
     pause: (automation, loop, state) =>
       this.store.updateAutomation(automation.id, { enabled: false, loop: { ...loop, state } })
   }
@@ -76,7 +74,7 @@ export class LoopRunner {
       {
         fire: (...args) => this.fire(...args),
         saveState: (...args) => this.saveState(...args),
-        resolveTabIds: (loop) => loopTabIdsFromBoards(this.store.getUI().boardsByWorktree, loop)
+        resolveTabIds: (loop) => resolveLoopTabIds(this.store, loop)
       },
       opts.judge
     )
@@ -120,7 +118,7 @@ export class LoopRunner {
   /** Renderer-observed fires (on-idle) and "Run now" from the UI. */
   async fireFromRequest(automation: Automation, now = Date.now()): Promise<AutomationRun | null> {
     const loop = normalizeAutomationLoop(automation.loop)
-    if (!loop) {
+    if (!loop || !loopContextAllowed(loop, loopWorkspaces(this.store))) {
       return null
     }
     if (
@@ -147,7 +145,13 @@ export class LoopRunner {
     try {
       for (const automation of this.store.listAutomations()) {
         const loop = normalizeAutomationLoop(automation.loop)
-        if (!automation.enabled || !loop || loop.state.paused || loop.state.retiredAt !== null) {
+        if (
+          !automation.enabled ||
+          !loop ||
+          loop.state.paused ||
+          loop.state.retiredAt !== null ||
+          !loopContextAllowed(loop, loopWorkspaces(this.store))
+        ) {
           continue
         }
         if (loopTimeUp(loop, automation.createdAt, now)) {
@@ -161,7 +165,9 @@ export class LoopRunner {
         if (this.retireIfGoalCardDone(automation, loop, now)) {
           continue
         }
-        const visible = this.visibility.isVisible(loop.worktreeId, now)
+        const visible = loopVisibleWorkspaceIds(this.store, loop).some((id) =>
+          this.visibility.isVisible(id, now)
+        )
         try {
           if (await this.stopChecks.tick(automation, loop, now, this.terminals)) {
             continue
@@ -196,7 +202,11 @@ export class LoopRunner {
     const cardId = loop.stopGoalCardId
     if (
       !cardId ||
-      !goalCardComplete(this.store.getUI().boardsByWorktree, cardId, loop.worktreeId)
+      !goalCardComplete(
+        this.store.getUI().boardsByWorktree,
+        cardId,
+        loopContextWorkspace(loop) ?? ''
+      )
     ) {
       return false
     }
@@ -219,11 +229,12 @@ export class LoopRunner {
     now: number,
     visible: boolean
   ): Promise<void> {
-    if (loop.trigger.kind !== 'on-idle' || visible) {
+    // Scoped loops are sampled once in main, including while a board is visible.
+    if (loop.trigger.kind !== 'on-idle' || (visible && !loop.scope)) {
       this.visibility.resetIdle(automation.id)
       return
     }
-    const tabIds = loopTabIdsFromBoards(this.store.getUI().boardsByWorktree, loop)
+    const tabIds = resolveLoopTabIds(this.store, loop)
     const working = await anyWorking(this.terminals, tabIds)
     const { debounceMs } = loop.trigger
     if (
@@ -244,7 +255,8 @@ export class LoopRunner {
     onlyTabIds?: readonly string[]
   ): Promise<AutomationRun> {
     const run = this.store.createAutomationRun(automation, now, loop.trigger.kind)
-    const tabIds = onlyTabIds ?? loopTabIdsFromBoards(this.store.getUI().boardsByWorktree, loop)
+    const resolved = resolveLoopTabIds(this.store, loop)
+    const tabIds = onlyTabIds ? onlyTabIds.filter((id) => resolved.includes(id)) : resolved
     const admission = checkExecutionAdmission('agent-run')
     const blocked = !admission.allowed
     let error: string | null = null
@@ -260,6 +272,10 @@ export class LoopRunner {
     } else {
       for (const tabId of tabIds) {
         try {
+          if (loop.scope && !resolveLoopTabIds(this.store, loop).includes(tabId)) {
+            error = 'Console moved outside the saved execution scope.'
+            continue
+          }
           const status = await this.terminals.deliver(tabId, instruction)
           if (status === 'sent') {
             delivered += 1
@@ -300,7 +316,7 @@ export class LoopRunner {
           : blocked || !this.terminals || agentMissing
             ? 'skipped_unavailable'
             : 'dispatch_failed',
-      workspaceId: loop.worktreeId,
+      workspaceId: loopContextWorkspace(loop),
       terminalSessionId: tabIds[0] ?? null,
       error: delivered > 0 ? null : error
     })

@@ -8,7 +8,8 @@ import {
 } from '../../shared/automation-loop-stop'
 import { normalizeAutomationLoop } from '../../shared/automation-loops'
 import type { Repo } from '../../shared/types'
-import { loopTabIdsFromBoards } from './board-group-members'
+import { resolveLoopTabIds, loopWorkspaces, type LoopScopeStore } from './loop-execution-scope'
+import { loopContextAllowed, loopContextWorkspace } from '../../shared/automation-loop-scope'
 import type { LoopTerminals } from './loop-terminals'
 import { splitWorktreeIdForFilesystem } from '../../shared/worktree-id'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
@@ -47,7 +48,9 @@ export function createLoopStopCheck(
       })
       return { exitCode: result.exitCode, error: result.error }
     }
-    const parsed = splitWorktreeIdForFilesystem(worktreeId)
+    const parsed = splitWorktreeIdForFilesystem(
+      scope?.type === 'worktree' ? scope.worktreeId : worktreeId
+    )
     if (!parsed?.worktreePath) {
       return { exitCode: null, error: 'Loop workspace path is unknown.' }
     }
@@ -76,6 +79,7 @@ export type StopCheckStore = Pick<
   Store,
   'listAutomations' | 'updateAutomation' | 'getRepo' | 'getUI'
 > &
+  LoopScopeStore &
   Partial<Pick<Store, 'getFolderWorkspace'>>
 
 export type LoopStopChecksOptions = {
@@ -102,7 +106,15 @@ export class LoopStopChecks {
       opts.stopCheck ??
       createLoopStopCheck(
         (id) => store.getRepo(id),
-        (id) => store.getFolderWorkspace?.(id)
+        (id) => {
+          const room = store.getFolderWorkspace?.(id)
+          if (!room) {
+            return undefined
+          }
+          // Rooms can inherit SSH ownership from their group; path text alone is not local authority.
+          const group = store.getProjectGroups?.().find((entry) => entry.id === room.projectGroupId)
+          return { ...room, connectionId: room.connectionId ?? group?.connectionId }
+        }
       )
     this.notify = opts.notifyFinished ?? notifyLoopFinishedByDefault
   }
@@ -121,10 +133,17 @@ export class LoopStopChecks {
     if (this.checking.has(automation.id)) {
       return true
     }
-    const tabIds = loopTabIdsFromBoards(this.store.getUI().boardsByWorktree, loop)
+    const context = loopContextWorkspace(loop)
+    if (!context || !loopContextAllowed(loop, loopWorkspaces(this.store))) {
+      return true
+    }
+    const tabIds = resolveLoopTabIds(this.store, loop)
     const working = await anyWorking(terminals, tabIds)
     if (!stopCheckDue({ pendingSince: loop.state.stopCheckSince, now, targetsWorking: working })) {
       return false
+    }
+    if (!loopContextAllowed(loop, loopWorkspaces(this.store))) {
+      return true
     }
     // The owed check is consumed now, so a crash mid-check never reruns it in a loop.
     this.save(automation.id, now, { lastResult: null, retire: false, clearPending: true })
@@ -138,7 +157,7 @@ export class LoopStopChecks {
       return false
     }
     this.checking.add(automation.id)
-    void this.run(command, loop.worktreeId)
+    void this.run(command, context)
       .then((result) => {
         const passed = result.exitCode === 0 && !result.error
         const detail = result.error ?? `exit ${result.exitCode}`

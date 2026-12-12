@@ -153,7 +153,9 @@ export function BoardLoopFormTarget({
           title={translate('board.loops.target.all', 'All consoles')}
           sub={translate(
             'board.loops.target.allSub',
-            '{{count}} on the board, plus any opened later',
+            form.scope
+              ? '{{count}} in the saved execution scope, plus any opened later'
+              : '{{count}} on the board, plus any opened later',
             { count: consoles.length }
           )}
           selected={row === 'board'}

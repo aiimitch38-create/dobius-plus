@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import type { AutomationLoopScope } from '../../../../../shared/automation-loop-types'
 import type { BoardState } from '@/store/slices/board'
 import type {
   AutomationLoopTarget,
@@ -21,6 +22,8 @@ export type LoopKind = AutomationLoopTrigger['kind']
 export type LoopStopGoalMode = 'card' | 'command' | 'judge'
 
 export type LoopFormValues = {
+  scope?: AutomationLoopScope
+  contextWorktreeId?: string
   name: string
   instruction: string
   kind: LoopKind
