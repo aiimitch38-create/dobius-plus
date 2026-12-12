@@ -81,5 +81,8 @@ Complete scoped integration and review, full typecheck/build, sufficient measure
 build/stage/rollback space, exact artifact provenance, and actual Home/Board/voice
 and recovery acceptance before releasing through the gated installer.
 
-Existing worktrees, refs, data, credentials and profiles are preserved. Archive
-or remove old checkouts only after all wanted work has an evidenced disposition.
+Git refs, application data, credentials and profiles are preserved. Native Git
+retirement of redundant checkouts and complete older-folder archive locations
+are recorded in SOURCE-RETIREMENT.json. Saved-session, dirty and shared-dependency
+worktrees remain in place. Archive or remove any further checkout only after
+all wanted work has an evidenced disposition and no live consumer depends on it.

@@ -1,0 +1,163 @@
+{
+  "at": "2026-12-12T08:00:20.785762+00:00",
+  "maintainedSource": "~/Projects (Code)/Dobius/dobius-current",
+  "retiredCheckouts": [
+    {
+      "formerPath": "~/Projects (Code)/dobius-plus/agent-fixes",
+      "branch": "task/dictation-latency",
+      "commit": "da6f07ef32cee934a021ca961366c40a5173a5bc",
+      "restore": {
+        "command": "git worktree add",
+        "arguments": [
+          "<chosen-path>",
+          "task/dictation-latency"
+        ]
+      }
+    },
+    {
+      "formerPath": "~/Projects (Code)/dobius-plus/autofix2-webtile-refresh-ebe3fa2d",
+      "branch": "wb/autofix2-webtile-refresh-ebe3fa2d",
+      "commit": "a724e7294a49b2b20d5982bcab0659d97a46367b",
+      "restore": {
+        "command": "git worktree add",
+        "arguments": [
+          "<chosen-path>",
+          "wb/autofix2-webtile-refresh-ebe3fa2d"
+        ]
+      }
+    },
+    {
+      "formerPath": "~/Projects (Code)/dobius-plus/autofix2-zoom-wipes-sessions-240deec0",
+      "branch": "wb/autofix2-zoom-wipes-sessions-240deec0",
+      "commit": "627b21d48f7f8b1cc7927b0229730f190095d000",
+      "restore": {
+        "command": "git worktree add",
+        "arguments": [
+          "<chosen-path>",
+          "wb/autofix2-zoom-wipes-sessions-240deec0"
+        ]
+      }
+    },
+    {
+      "formerPath": "~/Projects (Code)/dobius-plus/FEATURES-HUB/outputs/session-continuity/candidate",
+      "branch": "fix/fox-session-continuity-20261211",
+      "commit": "28f923d121906e7f25460d0fcf6fe92cebf0420b",
+      "restore": {
+        "command": "git worktree add",
+        "arguments": [
+          "<chosen-path>",
+          "fix/fox-session-continuity-20261211"
+        ]
+      }
+    },
+    {
+      "formerPath": "~/Projects (Code)/dobius-plus/megrim",
+      "branch": "megrim",
+      "commit": "8b53069ca9df6d6622d072b722a3341390f44d6d",
+      "restore": {
+        "command": "git worktree add",
+        "arguments": [
+          "<chosen-path>",
+          "megrim"
+        ]
+      }
+    },
+    {
+      "formerPath": "~/Projects (Code)/dobius-plus/WB-bug-button",
+      "branch": "wb/bug-button",
+      "commit": "d1cdb8880b1d911e6b8215cd42e1283535d0124a",
+      "restore": {
+        "command": "git worktree add",
+        "arguments": [
+          "<chosen-path>",
+          "wb/bug-button"
+        ]
+      }
+    },
+    {
+      "formerPath": "~/Projects (Code)/dobius-plus/WB-send-receipt",
+      "branch": "wb/send-receipt",
+      "commit": "2a3b02f47f61103a14cbbd2c46dfd4b6536e3f0d",
+      "restore": {
+        "command": "git worktree add",
+        "arguments": [
+          "<chosen-path>",
+          "wb/send-receipt"
+        ]
+      }
+    },
+    {
+      "formerPath": "~/Projects (Code)/dobius-plus/WB-voice",
+      "branch": "wb/voice-fix",
+      "commit": "9d9f2b1374e6561b38d336d7deb91709c5b91905",
+      "restore": {
+        "command": "git worktree add",
+        "arguments": [
+          "<chosen-path>",
+          "wb/voice-fix"
+        ]
+      }
+    },
+    {
+      "formerPath": "~/Projects (Code)/dobius-plus/WB-voice-debug",
+      "branch": "wb/voice-press-fix",
+      "commit": "36a02edbbe11c3d74e42f74da712f9acb1ed94a4",
+      "restore": {
+        "command": "git worktree add",
+        "arguments": [
+          "<chosen-path>",
+          "wb/voice-press-fix"
+        ]
+      }
+    }
+  ],
+  "archivedCheckouts": [
+    {
+      "formerPath": "~/Library/Caches/dobius-dmg-review-worktree-20261009",
+      "archivePath": "~/Projects (Code)/_dobius-archive/worktrees-20261212/dobius-dmg-review-worktree-20261009",
+      "branch": "fix/full-system-dmg-permission-recovery-20261009",
+      "commit": "1e064b8b27149d8eb9d274bb9a6ba41239f8f5be",
+      "completeDirectoryPreserved": true
+    },
+    {
+      "formerPath": "~/Projects (Code)/dobius-plus/account-worok",
+      "archivePath": "~/Projects (Code)/_dobius-archive/worktrees-20261212/account-worok",
+      "branch": "feat/non-destructive-account-switch",
+      "commit": "d8cc7892dde2f1b2a337b66d678227f8e385748b",
+      "completeDirectoryPreserved": true
+    },
+    {
+      "formerPath": "~/Projects (Code)/dobius-plus/autofix-terminal-and-mouse-are-stickin-db2c036e",
+      "archivePath": "~/Projects (Code)/_dobius-archive/worktrees-20261212/autofix-terminal-and-mouse-are-stickin-db2c036e",
+      "branch": "autofix-terminal-and-mouse-are-stickin-db2c036e",
+      "commit": "579c7d9ec46ce3a54173e17c530aa68dda81750c",
+      "completeDirectoryPreserved": true
+    },
+    {
+      "formerPath": "~/Projects (Code)/dobius-plus/hostinger",
+      "archivePath": "~/Projects (Code)/_dobius-archive/worktrees-20261212/hostinger",
+      "branch": "feat/hostinger-integration",
+      "commit": "81fb61b3ab1bfbcedda38bc9eaba306376bfcabc",
+      "completeDirectoryPreserved": true
+    },
+    {
+      "formerPath": "~/Projects (Code)/Dobius/dobius-plus/.claude/worktrees/stabilize-iris",
+      "archivePath": "~/Projects (Code)/_dobius-archive/worktrees-20261212/stabilize-iris",
+      "branch": "stabilize/iris-20260923",
+      "commit": "f8ce1110c8cbb3612bd1d6a03af4dbf19d7a82ac",
+      "completeDirectoryPreserved": true
+    }
+  ],
+  "preservedBuildOutput": "~/Projects (Code)/_dobius-archive/worktree-artifacts-20261212/WB-voice-debug-out",
+  "heldForSavedSessions": [
+    {
+      "path": "~/Projects (Code)/dobius-plus/autofix-terminal-issue-b348f6ee",
+      "reason": "Saved session retained at its original path."
+    },
+    {
+      "path": "~/Projects (Code)/dobius-plus/autofix-the-morning-brief-could-not-be-ba55e651",
+      "reason": "Saved session retained at its original path."
+    }
+  ],
+  "rules": "Branches and source commits retained. Do not delete remaining dirty, active or shared-dependency worktrees. Application data and live sessions were not moved."
+}

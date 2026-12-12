@@ -23,7 +23,10 @@ for builds and the gated installer. A source promotion is not an installation.
 ## Preserved work
 
 The obsolete fork main is retained under **archive/legacy-v1-1.0.64**, with a
-matching recovery tag. Other branches and worktrees remain intact. Selected
+matching recovery tag. Other branches remain intact. Local checkout retirement
+and full-directory archive locations are recorded in
+[SOURCE-RETIREMENT.json](SOURCE-RETIREMENT.json); dirty, active and shared
+dependency worktrees remain at their existing paths. Selected
 uninstalled V2 candidates also have **recovery/** refs listed in
 [PENDING-WORK.json](PENDING-WORK.json). These are recovery inputs, not approved
 release contents. Review, integrate and test wanted changes individually.
