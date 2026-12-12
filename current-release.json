@@ -11,6 +11,7 @@
     "additionalInstalledCommits": 31
   },
   "applicationSource": "dobius",
+  "legacyRootApplication": "retired; compatibility fixtures retained for data-isolation tests",
   "integrationBranch": "integration/dobius-current",
   "installedBaseline": {
     "commit": "c798d5b69e7c2fbd9d018f75776f8f96a7468a0d",

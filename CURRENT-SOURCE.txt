@@ -26,8 +26,10 @@ receipt and must not be moved out from under its provenance records.
 
 Source selection
 ---------------
-The repository root also contains a legacy 1.0.x application. Build and package
-the V2 application under dobius/, using RELEASING.md and the gated installer.
+The legacy root 1.0.x application has been retired from this integration line.
+The root package is a private launcher for the V2 application under dobius/.
+Build and package V2 using RELEASING.md and the gated installer. Two isolated
+nonshipping fixtures retain old-data compatibility regression coverage.
 Do not switch to origin/main merely because its name says main: it has a
 different history from the installed release. Do not replace an old branch's
 whole source tree over this one. Bring selected fixes forward and preserve

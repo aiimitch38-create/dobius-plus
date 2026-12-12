@@ -9,9 +9,9 @@ code, update this file in the same commit.
 
 - The app is **Dobius+ V2**, the code under `dobius/`. Its version is the `version` field in
   `dobius/package.json`.
-- The repo root (`electron/`, `src/`, `package.json` at version 1.0.x, `electron-builder.yml`) is
-  the **legacy V1 app**. Never package or ship it. The root `package.json` scripts without a
-  `legacy:` prefix just forward to `pnpm --dir dobius …`.
+- The legacy root application has been removed from this integration line. The private
+  root `package.json` only forwards commands to `pnpm --dir dobius …`; the application
+  package, dependencies, entry point and packaging configuration all live under `dobius/`.
 - All commands below run from the repo root, `~/Projects (Code)/Dobius/dobius-plus`, with pnpm.
   Do not use npm.
 - The repo pins Node 24 (`dobius/package.json` `engines.node`, `dobius/.nvmrc`).

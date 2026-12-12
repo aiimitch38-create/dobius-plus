@@ -2,16 +2,18 @@
 
 ## Repo role — read this first
 
-- **The one real repo is `~/Projects (Code)/Dobius/dobius-plus`.** It is the PR vehicle into
-  `statusdigitalmarketing/dobius-plus`. Git worktrees of it are fine; other checkouts are not.
+- **The shared Git repository is `~/Projects (Code)/Dobius/dobius-plus`.** Current release
+  work uses its linked worktree `~/Projects (Code)/Dobius/dobius-current`, branch
+  integration/dobius-current, for Carson's fork aiimitch38-create/dobius-plus.
+  See `CURRENT-SOURCE.txt` and `current-release.json` before choosing a baseline.
 - `~/Projects (Code)/dobius-plus/` holds older 1.0.x lane checkouts. Never edit, build or
   install from there, and never from `dobius-plus-redesign`, `dobius-shell-rebrand`,
   `dobius-parallel-worktrees` or any other side copy, unless Carson explicitly redirects you.
 - **The app is V2, under `dobius/`.** Its own agent rules are in `dobius/AGENTS.md` (loaded
   through `dobius/CLAUDE.md`) — follow them for any code change.
-- **The repo root is the legacy V1 app** (`electron/`, `src/`, `electron-builder.yml`, root
-  `package.json` 1.0.x). Do not build, package or extend it. Root scripts without a `legacy:`
-  prefix only forward to `pnpm --dir dobius …`.
+- **The legacy V1 application has been removed from this line.** The private root
+  `package.json` only forwards commands to the V2 app. Its package has no desktop
+  entry point, application dependencies or separate packaging configuration.
 - Local-first: build, test and install on this Mac until the app works. Push and open a PR only
   at a stable checkpoint, and only when Carson asks.
 

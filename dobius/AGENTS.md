@@ -1,5 +1,8 @@
 # AGENTS.md
 
+This worktree shares `~/Projects (Code)/Dobius/dobius-plus`; releases use
+`scripts/install-dobius-gated.sh` from the worktree root.
+
 ## Product Vision
 
 Read [`VISION.md`](./VISION.md) before any work that touches scope,

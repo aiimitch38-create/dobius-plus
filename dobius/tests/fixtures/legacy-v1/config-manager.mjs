@@ -2,7 +2,7 @@ import fs from 'fs';
 import fsp from 'fs/promises';
 import path from 'path';
 import { app } from 'electron';
-import { v1WritesBlocked } from './v2-writer-guard.js';
+import { v1WritesBlocked } from './v2-writer-guard.mjs';
 
 const CONFIG_DIR = path.join(app.getPath('userData'));
 const CONFIG_PATH = path.join(CONFIG_DIR, 'config.json');

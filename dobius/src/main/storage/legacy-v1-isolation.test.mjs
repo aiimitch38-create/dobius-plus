@@ -1,7 +1,6 @@
-// Bug #52: the legacy V1 app (repo-root electron/) and V2 share one userData
-// dir. These fixtures launch both against one temp dir and check that neither
-// overwrites the other's files. A .mjs file because the V1 code is plain JS
-// outside the TypeScript project.
+// Bug #52: retired V1 installs can still share V2's userData directory. Keep
+// their historical writer behavior in test-only fixtures so removing the old
+// app does not remove coverage for protecting existing user data.
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -29,11 +28,9 @@ vi.mock('../asana/asana-config', async () => {
 
 vi.mock('../ipc/repos', () => ({ addLocalRepoFromPath: vi.fn() }))
 
-// Absolute paths: the V1 tree sits outside the vitest root, where a relative
-// dynamic import resolves against the root instead of this file.
-const V1_DIR = fileURLToPath(new URL('../../../../electron/', import.meta.url))
-const V1_GUARD = path.join(V1_DIR, 'v2-writer-guard.js')
-const V1_CONFIG = path.join(V1_DIR, 'config-manager.js')
+const V1_DIR = fileURLToPath(new URL('../../../tests/fixtures/legacy-v1/', import.meta.url))
+const V1_GUARD = path.join(V1_DIR, 'v2-writer-guard.mjs')
+const V1_CONFIG = path.join(V1_DIR, 'config-manager.mjs')
 
 const V1_CONFIG_JSON = `${JSON.stringify({
   projects: {
@@ -171,15 +168,6 @@ describe('legacy V1 / V2 data isolation (bug #52)', () => {
     const before = snapshot(shared)
     await runV1Session(config)
     expect(snapshot(shared)).toEqual(before)
-  })
-
-  it('V1 main.js loads the guard before any other V1 module and exits before any setup', () => {
-    const main = readFileSync(path.join(V1_DIR, 'main.js'), 'utf8')
-    const localImports = [...main.matchAll(/^import [^;]*?from '(\.\/[^']+)';/gms)].map((m) => m[1])
-    expect(localImports[0]).toBe('./v2-writer-guard.js')
-    const ready = main.slice(main.indexOf('app.whenReady().then(() => {'))
-    expect(ready.indexOf('if (v1RefusedAtStartup)')).toBeGreaterThan(0)
-    expect(ready.indexOf('app.exit(0);')).toBeLessThan(ready.indexOf('setupCrashLogging();'))
   })
 
   it('V2 migration reads the V1 config from the captured root, not a moved live path', async () => {

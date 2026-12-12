@@ -1,27 +1,26 @@
 # Dobius+ Workspace Map
 
-Last reviewed: 2026-09-07
+Last reviewed: 2026-12-12
 
 ## Current checkout
 
-- Repo root: `/Users/bayou/Projects (Code)/Dobius/dobius-plus`
-- Current branch: `feat/buzz-terminal-skin`
+- Current worktree: `~/Projects (Code)/Dobius/dobius-current`
+- Shared repository: `~/Projects (Code)/Dobius/dobius-plus`
+- Current branch: `integration/dobius-current`
 - Upstream remote: `origin` → `statusdigitalmarketing/dobius-plus`
 - Fork remote: `fork` → `aiimitch38-create/dobius-plus`
 
-Project guidance in `CLAUDE.md` and `dobius/AGENTS.md` refers to
-`/Users/bayou/Projects (Code)/dobius-plus`. That does not match this checkout's
-actual path. Resolve that path mismatch before any build/install/push workflow
-that depends on an exact repository location.
+The release baseline is installed build93, recorded in `current-release.json`.
+The fork's old main remains a historical V1 branch pending remote promotion.
 
 ## What to edit
 
 - `dobius/` is the active Dobius app source.
 - Root `package.json` delegates the normal `dev`, `build`, `start`, and
   `electron:*` commands into `dobius/`.
-- Root `src/`, `electron/`, `mobile/`, `vite.config.js`, and
-  `vite.mobile.config.js` appear to be legacy V1 app code. Do not expand this
-  surface unless the task explicitly targets the legacy app.
+- The legacy root desktop/PWA source and packaging entry points have been removed.
+  Two nonshipping compatibility fixtures under `dobius/tests/fixtures/legacy-v1/`
+  preserve coverage for old application data and its writer-protection contract.
 
 ## Root files that must stay in place
 

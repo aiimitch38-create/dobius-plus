@@ -52,9 +52,8 @@ else
   echo "OK On branch: $CURRENT_BRANCH"
 fi
 
-# 5. Code must typecheck clean (the real app lives in dobius/, not the
-#    legacy root src/ — see dobius/CLAUDE.md and root package.json's
-#    "legacy:*" scripts for that distinction). typecheck is the fast,
+# 5. Code must typecheck clean (the app lives in dobius/; the root package
+#    only forwards commands there). typecheck is the fast,
 #    definitive compile gate this project uses everywhere else (see
 #    LESSONS-LEARNED.md "Never hand-pick a tsconfig in dobius/"); the full
 #    electron-builder package build is reserved for actual installs, not
@@ -69,8 +68,7 @@ else
   PASS=false
 fi
 
-# 6. Ban checks — source (dobius/src/, the real app; legacy root src/ is
-#    dead/vendored and not part of this gate)
+# 6. Ban checks — application source in dobius/src/.
 if [ -d "dobius/src/" ]; then
   echo ""
   echo "--- Banned patterns (dobius/src/) ---"

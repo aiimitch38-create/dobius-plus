@@ -1,56 +1,21 @@
 {
-  "name": "dobius-plus",
-  "version": "1.0.29",
-  "description": "Multi-window Claude Code desktop app with themed terminals",
-  "main": "electron/main.js",
+  "name": "dobius-workspace",
+  "private": true,
+  "description": "Workspace launcher for the Dobius+ V2 application in dobius/",
   "type": "module",
+  "license": "ISC",
   "scripts": {
     "dev": "pnpm --dir dobius dev",
     "build": "pnpm --dir dobius build",
     "start": "pnpm --dir dobius start",
+    "typecheck": "pnpm --dir dobius typecheck",
+    "test": "pnpm --dir dobius test",
+    "lint": "pnpm --dir dobius lint",
     "electron:dev": "pnpm --dir dobius dev",
-    "electron:build": "pnpm --dir dobius build:mac",
-    "legacy:dev": "vite",
-    "legacy:build": "vite build",
-    "legacy:build:mobile": "vite build --config vite.mobile.config.js",
-    "legacy:electron:dev": "concurrently \"vite\" \"wait-on http://localhost:5173 && electron .\"",
-    "legacy:electron:build": "vite build && vite build --config vite.mobile.config.js && electron-builder --mac",
-    "legacy:start": "electron ."
+    "electron:build": "pnpm --dir dobius build:mac"
   },
-  "keywords": [],
-  "author": "Status Digital Marketing",
-  "license": "ISC",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/statusdigitalmarketing/dobius-plus.git"
-  },
-  "dependencies": {
-    "@xterm/addon-fit": "^0.11.0",
-    "@xterm/addon-search": "^0.16.0",
-    "@xterm/addon-web-links": "^0.12.0",
-    "@xterm/xterm": "^6.0.0",
-    "better-sqlite3": "^12.10.0",
-    "chokidar": "^5.0.0",
-    "electron-updater": "^6.8.3",
-    "express": "^5.2.1",
-    "framer-motion": "^12.34.3",
-    "node-pty": "^1.1.0",
-    "react": "^19.2.4",
-    "react-dom": "^19.2.4",
-    "react-markdown": "^10.1.0",
-    "recharts": "^3.7.0",
-    "remark-gfm": "^4.0.1",
-    "ws": "^8.20.1",
-    "zustand": "^5.0.11"
-  },
-  "devDependencies": {
-    "@tailwindcss/vite": "^4.2.0",
-    "@vitejs/plugin-react": "^5.1.4",
-    "concurrently": "^9.2.1",
-    "electron": "^40.6.0",
-    "electron-builder": "^26.8.1",
-    "tailwindcss": "^4.2.0",
-    "vite": "^7.3.1",
-    "wait-on": "^9.0.4"
+    "url": "git+https://github.com/aiimitch38-create/dobius-plus.git"
   }
 }

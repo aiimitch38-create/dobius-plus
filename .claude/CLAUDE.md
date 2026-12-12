@@ -6,8 +6,9 @@
 
 ## Where to work
 
-- The repo is `~/Projects (Code)/Dobius/dobius-plus`; the app is V2 under `dobius/`. The repo
-  root's `electron/` and `src/` are the legacy V1 app — do not change them.
+- The shared repo is `~/Projects (Code)/Dobius/dobius-plus`; current integration uses its
+  `~/Projects (Code)/Dobius/dobius-current` worktree. The app is V2 under `dobius/`.
+  The legacy root app has been retired; root commands forward to V2.
 - Before any build or install, `git rev-parse --show-toplevel` must print that repo (or one of its
   git worktrees), and the build must contain the commits you mean to ship.
 - Work on a feature branch, never on `main`. Do not push, open PRs or cut releases unless Carson
