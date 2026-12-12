@@ -13,6 +13,11 @@
   "applicationSource": "dobius",
   "legacyRootApplication": "retired; compatibility fixtures retained for data-isolation tests",
   "integrationBranch": "integration/dobius-current",
+  "publication": {
+    "defaultBranch": "integration/dobius-current",
+    "legacyArchiveBranch": "archive/legacy-v1-1.0.64",
+    "pendingWorkInventory": "PENDING-WORK.json"
+  },
   "installedBaseline": {
     "commit": "c798d5b69e7c2fbd9d018f75776f8f96a7468a0d",
     "version": "2.4.8",

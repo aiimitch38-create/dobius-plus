@@ -17,7 +17,9 @@ aiimitch38-create/workstation-build at 843d4439 is an ancestor of installed
 build93, which adds 31 commits. The fork's default main is still the legacy
 1.0.64 root application; it is not the current V2 baseline. Keep the installed
 additions when eventually promoting this integration line within Carson's fork.
-No remote branch has been pushed, merged, renamed or made the default here.
+The maintained GitHub line is integration/dobius-current. Preserve the old
+fork main through archive/legacy-v1-1.0.64 and its matching tag when promoting
+this line. PENDING-WORK.json records uninstalled work and its recovery refs.
 
 New work for this current release should branch from integration/dobius-current.
 The old canonical checkout remains available with its dirty work preserved.

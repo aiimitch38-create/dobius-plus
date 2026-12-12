@@ -1,0 +1,224 @@
+{
+  "capturedAt": "2026-12-12T07:39:53.955026+00:00",
+  "scope": "Source preservation and individual integration backlog; no readiness inferred from a recovery ref.",
+  "installedBaseline": "c798d5b69e7c2fbd9d018f75776f8f96a7468a0d",
+  "recoveryRefs": [
+    {
+      "branch": "recovery/installed-build93",
+      "commit": "c798d5b69e7c2fbd9d018f75776f8f96a7468a0d"
+    },
+    {
+      "branch": "recovery/loops-scope-20261211",
+      "commit": "f90638dd951530b6810dcab4d87fc82d1f7a11b4"
+    },
+    {
+      "branch": "recovery/session-continuity-20261211",
+      "commit": "28f923d121906e7f25460d0fcf6fe92cebf0420b"
+    },
+    {
+      "branch": "recovery/board-pointer-cleanup",
+      "commit": "315a9988fefd994f850f502f817b3329cf02e1dc"
+    },
+    {
+      "branch": "recovery/board-send-receipts",
+      "commit": "2a3b02f47f61103a14cbbd2c46dfd4b6536e3f0d"
+    },
+    {
+      "branch": "recovery/bug-report-pick-mode",
+      "commit": "d1cdb8880b1d911e6b8215cd42e1283535d0124a"
+    },
+    {
+      "branch": "recovery/web-tile-reload",
+      "commit": "a724e7294a49b2b20d5982bcab0659d97a46367b"
+    },
+    {
+      "branch": "recovery/zoom-regression",
+      "commit": "627b21d48f7f8b1cc7927b0229730f190095d000"
+    },
+    {
+      "branch": "recovery/dev-environment-tab",
+      "commit": "6829cd30f55ab5c5cfd762f7d9a6da69ea493278"
+    },
+    {
+      "branch": "recovery/dictation-latency",
+      "commit": "da6f07ef32cee934a021ca961366c40a5173a5bc"
+    }
+  ],
+  "sourcePreservation": {
+    "originalGitRefsVerifiedUnchanged": 300,
+    "installedV2PathsVerifiedRetained": 11249,
+    "unexpectedV2ProductionChanges": 0,
+    "uncommittedEdits": "Local patch and loose-source backups retained; original worktrees remain intact.",
+    "untrackedDirectories": "Remain at their original locations; not removed or claimed fully backed up."
+  },
+  "workstreams": [
+    {
+      "name": "System Health menu, host telemetry, editable limits and resource queue",
+      "revision": "fix/system-health-controls-20261212; uncommitted on a8cfe8be",
+      "state": "Active source draft; not installed; 15 changed/untracked files at snapshot",
+      "remaining": "Port onto build93 ancestry; review settings/runtime wiring; test actual React UI and admission callers. Only managed agent runs use the queue. Terminal sessions, external processes and Hermes gateway are outside this control. Non-operator callers reject instead of waiting; operator waiters expire after 120 seconds. UI is in AgentsHubSubNav for buzz, not established beside the current Board Communications button. Full build/typecheck and independent review missing.",
+      "priority": "P0"
+    },
+    {
+      "name": "Session continuity and exact original-pane recovery",
+      "revision": "28f923d1",
+      "state": "Committed local candidate; not installed",
+      "remaining": "Integrate onto installed ancestry; independent review; full typecheck/build; real sleep/wake, reopen and supported CLI resume acceptance. Hermes remains unsupported by this exact resume contract.",
+      "priority": "P1"
+    },
+    {
+      "name": "Loops stale responses and per-workspace draft isolation",
+      "revision": "ea8550a0",
+      "state": "Committed and historically independently reviewed; not installed",
+      "remaining": "Fresh integrated checks, full app acceptance/build. This is not a proven V8 OOM retention fix.",
+      "priority": "P1"
+    },
+    {
+      "name": "Native crash reports enter the existing investigation queue",
+      "revision": "dc125ca8",
+      "state": "Committed and historically independently reviewed; not installed",
+      "remaining": "Integrated build and trusted-incident runtime acceptance; later autonomous repair/review/Adam delivery are not established end to end.",
+      "priority": "P1"
+    },
+    {
+      "name": "Loops All Dobius consoles / selected project execution scope",
+      "revision": "f90638dd",
+      "state": "Committed local implementation; not installed",
+      "remaining": "Independent review pending; actual UI, persistence and runtime acceptance; full build. Includes earlier installer/discovery foundations in ancestry.",
+      "priority": "P1"
+    },
+    {
+      "name": "Interrupted Board pointer gesture cleanup and selection cache",
+      "revision": "315a9988",
+      "state": "Committed repair outside installed source; not integrated",
+      "remaining": "Carry existing repair onto release baseline, rerun relevant tests and lost-capture/blur/cancel/drag UI acceptance. Two-file extraction proposal was never applied.",
+      "priority": "P1"
+    },
+    {
+      "name": "Board send delivery receipts",
+      "revision": "2a3b02f4",
+      "state": "Committed local candidate; added receipt module absent from installed source",
+      "remaining": "Integrate and independently validate. Text echo plus a working status can still be weaker than acknowledgment bound to an exact task/attempt; do not certify the complete status problem fixed.",
+      "priority": "P1"
+    },
+    {
+      "name": "Bounded orchestration slot accounting",
+      "revision": "WB-portfolio-loop, uncommitted three files",
+      "state": "Existing dirty implementation on an ancestor of installed source; not installed",
+      "remaining": "Review existing work; reconcile stale records before activation; define how this coordinator shares admission with resource controls. No queue rows changed.",
+      "priority": "P1"
+    },
+    {
+      "name": "Worktree discovery expiration, retry and caught-error authority",
+      "revision": "176055d0 / 45977671 / 54e1a2c9",
+      "state": "Committed, historically reviewed; not installed",
+      "remaining": "Fresh integrated tests, packaged/runtime and UI acceptance.",
+      "priority": "P1"
+    },
+    {
+      "name": "Install capacity calculation foundation",
+      "revision": "7fae2cd0 / 7155ef6d",
+      "state": "Committed, historically reviewed advisory helper; not installer enforcement",
+      "remaining": "Wire verified candidate measurements into real installer transaction; measure build, staging, backup and reserve. Current helper explicitly says enforcedByInstaller:false.",
+      "priority": "P1"
+    },
+    {
+      "name": "Bounded candidate measurement and capability/deadline corrections",
+      "revision": "9aa99093 / 3f9cbda5 / 3aaa642d",
+      "state": "Committed local foundations; not installed",
+      "remaining": "Metadata measurement is not payload verification or complete installer integration; validate on the release toolchain.",
+      "priority": "P1"
+    },
+    {
+      "name": "Installer layout identity observation and stage ownership/recovery",
+      "revision": "e5fca6c5 / bc9c6bd1 / c22a6bfd / 92124a4b",
+      "state": "Committed, historically reviewed helper slices; not complete production integration",
+      "remaining": "Preserve interrupted/populated stages; complete and test the installer transaction and paired rollback. No install-ready packaged artifact established.",
+      "priority": "P1"
+    },
+    {
+      "name": "Picked-element bug reporting and context capture",
+      "revision": "wb/bug-button, six unique commits ending d1cdb888",
+      "state": "Committed branch outside installed ancestry; selected-element gate module absent",
+      "remaining": "Review exact enhancements, redaction and input handling; reconcile with existing installed reporting. Do not describe all bug reporting as missing.",
+      "priority": "P2"
+    },
+    {
+      "name": "Web-tile reload ERR_ABORTED handling",
+      "revision": "a724e729",
+      "state": "Committed local fix; absent from installed source",
+      "remaining": "Integrate targeted guard and test reload. Original tile-disappears report remains unproven; distinguish disappearance, blanking and camera movement.",
+      "priority": "P2"
+    },
+    {
+      "name": "Rapid zoom console-preservation regression",
+      "revision": "627b21d4",
+      "state": "Additional regression test not carried into installed lineage",
+      "remaining": "Carry the stronger test and verify actual UI. This is not an entirely missing production zoom repair.",
+      "priority": "P2"
+    },
+    {
+      "name": "New Dev Environment tab entry and associated draft changes",
+      "revision": "6829cd30 plus nine dirty files",
+      "state": "Committed menu/target implementation with additional uncommitted work; not installed as this patch",
+      "remaining": "Review exact menu addition separately from existing environment support. Uncommitted work also touches agent schedules, channel normalization and port scanning; needs scope separation.",
+      "priority": "P2"
+    },
+    {
+      "name": "Dictation VPS warm-up and timing diagnostics",
+      "revision": "da6f07ef",
+      "state": "One committed patch outside installed lineage",
+      "remaining": "Check semantic overlap with installed speech paths, targeted regressions and real dictation latency acceptance.",
+      "priority": "P2"
+    },
+    {
+      "name": "Desktop Adam/Hermes voice-conductor drafts",
+      "revision": "adam-voice-conductor and canonical checkout; uncommitted",
+      "state": "Dirty duplicate source lanes; some files already equal installed source",
+      "remaining": "Deduplicate against installed native Hermes integration. Preserve current Home/Board characters and voice behavior; independently review remaining differences. Do not reinstall the older branch wholesale.",
+      "priority": "P2"
+    },
+    {
+      "name": "Operations dashboard prototype",
+      "revision": "features/src/components/OperationsDashboard.jsx plus operations styles/entry",
+      "state": "Legacy JavaScript prototype; not the installed V2 operations dashboard",
+      "remaining": "Inspect reusable design/requirements; establish actual V2 runtime integration and live data before calling the requested dashboard built.",
+      "priority": "P2"
+    },
+    {
+      "name": "Hostinger integration",
+      "revision": "0c6ac3d5 / ea9960e8 / 81fb61b3",
+      "state": "Historical feature branch with an old installation log; not established in current release",
+      "remaining": "Recover historical install/test receipts and compare exact integration paths. An old installed claim does not establish current build93 delivery. No account connection or live provider call made.",
+      "priority": "P2"
+    },
+    {
+      "name": "Saved hibernation and leads leftovers",
+      "revision": "8bf98c48 / 1bf49a61",
+      "state": "Preserved WIP branches; not release-ready",
+      "remaining": "Review semantic overlap with Fox continuity and existing installed hibernation paths before selecting any patch.",
+      "priority": "P2"
+    },
+    {
+      "name": "ADAM run adoption and admitted-context delivery",
+      "revision": "4c511e1d / bb949f9c; includes 8f92ebf2",
+      "state": "Historical B2/B5 branch candidates; current completeness unknown",
+      "remaining": "Perform semantic equivalence review against installed runner/authority/context contracts. Unique Git patches alone do not prove every behavior missing; no automatic activation.",
+      "priority": "P2"
+    },
+    {
+      "name": "October full-system desktop/mobile/installer/infrastructure repair families",
+      "revision": "c279d6b5 / 1e064b8b / b6df1f5e / 6f61ef79 / 8a6078df / 25521f50 / 81b2f985",
+      "state": "Historical divergent repair branches; current applicability unverified",
+      "remaining": "Reconcile against later installed equivalents and device receipts. The external-volume integration worktree is unavailable; do not treat the branch collection as a tested current release.",
+      "priority": "P2"
+    },
+    {
+      "name": "Other small historical candidates",
+      "revision": "e38f0604 / 4fa80a8f / 25c10c00 / 418f9300 / 4a6987ae / 1cb9091b",
+      "state": "Unreconciled historical watcher, screen ownership, agent-memory, paused-process and orchestration changes",
+      "remaining": "Check semantic equivalents and current product scope; no readiness inferred from commit messages.",
+      "priority": "P2"
+    }
+  ]
+}

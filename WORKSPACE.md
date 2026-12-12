@@ -11,7 +11,9 @@ Last reviewed: 2026-12-12
 - Fork remote: `fork` → `aiimitch38-create/dobius-plus`
 
 The release baseline is installed build93, recorded in `current-release.json`.
-The fork's old main remains a historical V1 branch pending remote promotion.
+The maintained fork line is integration/dobius-current. Preserve the historical
+V1 source under archive/legacy-v1-1.0.64; consult PENDING-WORK.json for the
+uninstalled implementation inventory.
 
 ## What to edit
 
