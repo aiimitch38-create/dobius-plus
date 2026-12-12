@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react'
+
 // Viewports the web tile can simulate. CSS pixel sizes (portrait for phones).
 export type WebTileDevice = {
   id: string
@@ -43,4 +45,23 @@ export function mobileUserAgent(base: string): string {
   }
   const withPlatform = base.replace(/\([^)]*\)/, '(Linux; Android 14; Pixel 7)')
   return withPlatform.replace(/(Safari\/[\d.]+)/, 'Mobile $1')
+}
+
+/** Keep one guest at device CSS size; scale its surface without reloading it. */
+export function webTileFrameStyle(
+  device: WebTileDevice | null,
+  box: { width: number; height: number }
+): CSSProperties {
+  if (!device) {
+    return { inset: 0 }
+  }
+  const scale = deviceFitScale(device, box)
+  return {
+    width: device.width,
+    height: device.height,
+    left: Math.max(0, (box.width - device.width * scale) / 2),
+    top: Math.max(0, (box.height - device.height * scale) / 2),
+    transform: `scale(${scale})`,
+    transformOrigin: 'top left'
+  }
 }

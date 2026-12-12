@@ -29,3 +29,11 @@ export function webTileFullyVisible(
 export function viewportsMatch(a: BoardViewport, b: BoardViewport): boolean {
   return Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.zoom - b.zoom) < 0.001
 }
+
+export function boardScreenSize(): { width: number; height: number } {
+  const canvas = document.querySelector('[data-board-canvas]')
+  if (canvas && canvas.clientWidth > 0 && canvas.clientHeight > 0) {
+    return { width: canvas.clientWidth, height: canvas.clientHeight }
+  }
+  return { width: window.innerWidth, height: window.innerHeight }
+}

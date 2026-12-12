@@ -74,6 +74,42 @@ describe('repo-worktrees', () => {
     expect(result).toHaveLength(1)
   })
 
+  it('forwards cancellation even without WSL or strict error handling', async () => {
+    const signal = new AbortController().signal
+    listWorktreesMock.mockResolvedValue([])
+    await listRepoWorktrees(
+      {
+        id: 'repo-1',
+        path: '/workspace/repo',
+        displayName: 'repo',
+        badgeColor: '#000',
+        addedAt: 0,
+        kind: 'git'
+      },
+      { signal }
+    )
+    expect(listWorktreesMock).toHaveBeenCalledWith('/workspace/repo', { signal })
+  })
+
+  it('forwards strict discovery errors instead of treating failures as an empty list', async () => {
+    const failure = new Error('git unavailable')
+    listWorktreesMock.mockRejectedValue(failure)
+    await expect(
+      listRepoWorktrees(
+        {
+          id: 'repo-1',
+          path: '/workspace/repo',
+          displayName: 'repo',
+          badgeColor: '#000',
+          addedAt: 0,
+          kind: 'git'
+        },
+        { throwOnError: true }
+      )
+    ).rejects.toBe(failure)
+    expect(listWorktreesMock).toHaveBeenCalledWith('/workspace/repo', { throwOnError: true })
+  })
+
   it('treats Windows repo root casing differences as the same local root', () => {
     const repos = [
       {

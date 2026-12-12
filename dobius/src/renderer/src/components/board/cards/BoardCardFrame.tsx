@@ -29,6 +29,7 @@ import { passedCardDragThreshold, shouldStartCardDrag } from './card-drag-target
 import { focusMovedOutOfMenu } from './card-menu-focus'
 import { BoardCardFocusEdge } from '../board-canvas/BoardCardFocusEdge'
 import { useBoardGhostHidden } from '../board-canvas/board-ghost-store'
+import { useBoardPointerGesture } from '../board-canvas/use-board-pointer-gesture'
 
 export type BoardCardAction = {
   label: string
@@ -168,8 +169,12 @@ export function BoardCardFrame({
   onResize,
   children
 }: BoardCardFrameProps): React.JSX.Element {
-  const dragRef = useRef<DragState | null>(null)
-  const resizeRef = useRef<ResizeState | null>(null)
+  const dragRef = useBoardPointerGesture<DragState>((drag) => {
+    if (drag.moving) {
+      onDragEnd?.()
+    }
+  })
+  const resizeRef = useBoardPointerGesture<ResizeState>()
   const cardRootRef = useRef<HTMLDivElement | null>(null)
   const [titleDraft, setTitleDraft] = useState<string | null>(null)
   // Why: open the title editor only after the menu has closed and restored focus,
@@ -212,11 +217,6 @@ export function BoardCardFrame({
       return
     }
     if (!drag.moving) {
-      // The press ended somewhere we never heard about (no capture yet).
-      if (e.buttons === 0) {
-        dragRef.current = null
-        return
-      }
       if (!passedCardDragThreshold(e.clientX - drag.startX, e.clientY - drag.startY)) {
         return
       }
@@ -228,16 +228,6 @@ export function BoardCardFrame({
     drag.lastY = e.clientY
     onDragBy(dx, dy)
   }
-  const endDrag = (e: React.PointerEvent<HTMLElement>): void => {
-    const drag = dragRef.current
-    if (drag?.pointerId === e.pointerId) {
-      dragRef.current = null
-      if (drag.moving) {
-        onDragEnd?.()
-      }
-    }
-  }
-
   const startResize = (handle: ResizeHandle) => (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) {
       return
@@ -260,17 +250,9 @@ export function BoardCardFrame({
     const { dx, dy } = screenDeltaToWorld(e.clientX - r.startX, e.clientY - r.startY, zoom)
     onResize(resizeRect(r.start, r.handle, dx, dy, minSize))
   }
-  const endResize = (e: React.PointerEvent<HTMLDivElement>): void => {
-    if (resizeRef.current?.pointerId === e.pointerId) {
-      resizeRef.current = null
-    }
-  }
-
   const dragHandlers = {
     onPointerDown: startDrag,
-    onPointerMove: moveDrag,
-    onPointerUp: endDrag,
-    onPointerCancel: endDrag
+    onPointerMove: moveDrag
   }
 
   // Why: a console card's live terminal is a React portal from Terminal.tsx's
@@ -426,8 +408,6 @@ export function BoardCardFrame({
             style={handleStyle(handle, zoom, px)}
             onPointerDown={startResize(handle)}
             onPointerMove={moveResize}
-            onPointerUp={endResize}
-            onPointerCancel={endResize}
           />
         ))}
     </div>

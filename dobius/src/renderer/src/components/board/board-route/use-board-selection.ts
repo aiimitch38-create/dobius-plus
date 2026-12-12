@@ -31,13 +31,34 @@ export function useBoardSelection(worktreeId: string | null, tool: BoardTool): B
   const toolRef = useRef(tool)
   toolRef.current = tool
 
-  useEffect(() => setSelectedIds(EMPTY), [worktreeId])
+  // Why: cards report per-frame deltas; snapping needs the whole gesture, so the
+  // raw offset is accumulated and only the snapped difference is applied.
+  const drag = useRef<{
+    ids: string[]
+    start: SnapBox
+    others: SnapBox[]
+    raw: { x: number; y: number }
+    applied: { x: number; y: number }
+  } | null>(null)
+  const onDragEnd = useCallback(() => {
+    drag.current = null
+    setBoardSnapGuides(NO_GUIDES)
+  }, [])
+
+  useEffect(() => {
+    selectedRef.current = EMPTY
+    setSelectedIds(EMPTY)
+    onDragEnd()
+    return onDragEnd
+  }, [onDragEnd, worktreeId])
 
   const onSelect = useCallback(
     (cardId: string, additive: boolean) => {
       if (!worktreeId) {
         return
       }
+      // A fresh press cannot reuse card IDs or snap offsets from a missed release.
+      onDragEnd()
       if (toolRef.current === 'eraser') {
         const card = getBoard(useAppStore.getState(), worktreeId).cards.find((c) => c.id === cardId)
         if (card && isErasableCard(card.kind)) {
@@ -60,18 +81,9 @@ export function useBoardSelection(worktreeId: string | null, tool: BoardTool): B
       // BoardCardRenderer already lifts the card on press; a second bringToFront
       // here doubled store writes per click (Iris review).
     },
-    [worktreeId]
+    [onDragEnd, worktreeId]
   )
 
-  // Why: cards report per-frame deltas; snapping needs the whole gesture, so the
-  // raw offset is accumulated and only the snapped difference is applied.
-  const drag = useRef<{
-    ids: string[]
-    start: SnapBox
-    others: SnapBox[]
-    raw: { x: number; y: number }
-    applied: { x: number; y: number }
-  } | null>(null)
   // Alignment guides live in their own store (board-snap-guides.ts) so a drag
   // frame never re-renders the Board route; the cards layer reads them.
 
@@ -109,11 +121,6 @@ export function useBoardSelection(worktreeId: string | null, tool: BoardTool): B
     },
     [worktreeId]
   )
-
-  const onDragEnd = useCallback(() => {
-    drag.current = null
-    setBoardSnapGuides(NO_GUIDES)
-  }, [])
 
   const clear = useCallback(() => setSelectedIds(EMPTY), [])
   const selectOnly = useCallback(

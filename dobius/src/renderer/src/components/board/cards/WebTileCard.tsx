@@ -1,41 +1,41 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Globe, RotateCw } from 'lucide-react'
 import { DOBIUS_BROWSER_GUEST_WEB_PREFERENCES_ATTRIBUTE } from '../../../../../shared/browser-guest-web-preferences'
-import {
-  DOBIUS_BROWSER_PARTITION,
-  DOBIUS_WEB_TILE_PARTITION
-} from '../../../../../shared/constants'
-import {
-  type BoardWebTilePopupEvent,
-  WEB_TILE_POPUP_SIBLING_CAP,
-  webTileBrowserPageId
-} from '../../../../../shared/board-web-tile-popup'
-import { toast } from 'sonner'
+import { DOBIUS_WEB_TILE_PARTITION } from '../../../../../shared/constants'
+import { webTileBrowserPageId } from '../../../../../shared/board-web-tile-popup'
 import { normalizeBrowserNavigationUrl } from '../../../../../shared/browser-url'
 import type { CardBodyProps } from './card-body-props'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { getBoard, type BoardCardOf } from '@/store/slices/board'
+import { getBoard } from '@/store/slices/board'
 import { boardCardFocusViewport, focusBoardCard } from '../board-canvas/board-camera-focus'
-import { duplicateSpot } from '../board-route/board-duplicate-spot'
-import { viewportsMatch, webTileFullyVisible } from '../board-web/web-tile-focus'
+import { boardScreenSize, viewportsMatch, webTileFullyVisible } from '../board-web/web-tile-focus'
 import { webTileAddressUrl } from '../board-web/web-tile-navigation'
 import { isLoopbackUrl } from '../board-web/dev-server-url'
-import { deviceFitScale, findWebTileDevice, mobileUserAgent } from '../board-web/web-tile-devices'
+import {
+  webTileFrameStyle,
+  findWebTileDevice,
+  mobileUserAgent
+} from '../board-web/web-tile-devices'
 import { WebTileExtras } from '../board-web/WebTileExtras'
 import { WebTileInspectorDock } from '../board-web/WebTileInspectorDock'
 import { captureWebTileThumbnail } from '../board-web/web-tile-thumbnail'
 import { useCardLod } from './use-card-lod'
-import { WEB_TILE_ID_ATTRIBUTE } from '../agent-presence/agent-cursor-mapping'
 import { attachWebTileYield } from '../agent-presence/web-tile-yield'
 import { WebTileClaimChip } from '../agent-presence/WebTileClaimChip'
 import { useAgentTileLive } from '../agent-presence/use-agent-tile-live'
 import { WebTileLinkControls } from '../board-browser-link/BrowserLinkControls'
 import { consoleDriverAgentId } from '../board-browser-link/browser-link'
 import { resyncConsoleTiles } from '../board-browser-link/console-tile-sync'
+import { WebTileNavigation } from '../board-web/WebTileNavigation'
+import { WebTilePageViewport } from '../board-web/WebTilePageViewport'
+import { webTilePartition } from '../board-web/web-tile-partition'
+export { webTilePartition } from '../board-web/web-tile-partition'
+import { openWebTilePopupSibling } from '../board-web/web-tile-popup-sibling'
+export { openWebTilePopupSibling } from '../board-web/web-tile-popup-sibling'
 
 // Chromium net error for "connection refused": the dev server is not up yet.
 const ERR_CONNECTION_REFUSED = -102
+const ERR_ABORTED = -3
 const DEV_SERVER_RETRY_MS = 2_500
 const DEV_SERVER_MAX_RETRIES = 48
 
@@ -46,65 +46,6 @@ const WEB_TILE_TEXT_PX = 16
 // Why: a click inside the page focuses the guest at once; the camera waits so it
 // never moves under a pressed button (pointerdown → focus → pointerup → click).
 const FOCUS_FLY_DELAY_MS = 250
-
-/** Where a tile's page browses: the private in-memory session unless the card opted into the signed-in one. */
-export function webTilePartition(session: BoardCardOf<'web'>['session']): string {
-  return session === 'shared' ? DOBIUS_BROWSER_PARTITION : DOBIUS_WEB_TILE_PARTITION
-}
-
-/**
- * A sibling tile for a popup the page opened: same size, device and session,
- * placed beside the source. Returns the new card id, or null when the source
- * already has WEB_TILE_POPUP_SIBLING_CAP popup tiles (a toast says so).
- */
-export function openWebTilePopupSibling(
-  worktreeId: string,
-  source: BoardCardOf<'web'>,
-  event: Pick<BoardWebTilePopupEvent, 'url'>
-): string | null {
-  const state = useAppStore.getState()
-  const cards = getBoard(state, worktreeId).cards
-  const siblings = cards.filter((c) => c.kind === 'web' && c.popupOf === source.id).length
-  if (siblings >= WEB_TILE_POPUP_SIBLING_CAP) {
-    toast.warning(
-      translate(
-        'board.web.popupCap',
-        '{{title}} opened too many popups. Close some to allow more.',
-        {
-          title: source.title
-        }
-      )
-    )
-    return null
-  }
-  const spot = duplicateSpot(
-    source,
-    cards.map(({ x, y, w, h }) => ({ x, y, w, h }))
-  )
-  return state.addCard(worktreeId, {
-    kind: 'web',
-    title: translate('board.web.popupTitle', 'Popup'),
-    url: event.url,
-    popupOf: source.id,
-    x: spot.x,
-    y: spot.y,
-    w: source.w,
-    h: source.h,
-    ...(source.device ? { device: source.device } : {}),
-    ...(source.session ? { session: source.session } : {})
-  })
-}
-
-function boardScreenSize(): { width: number; height: number } {
-  const canvas = document.querySelector('[data-board-canvas]')
-  if (canvas && canvas.clientWidth > 0 && canvas.clientHeight > 0) {
-    return { width: canvas.clientWidth, height: canvas.clientHeight }
-  }
-  return { width: window.innerWidth, height: window.innerHeight }
-}
-
-const NAV_BUTTON =
-  'flex size-7 items-center justify-center rounded-full text-[var(--board-text-muted)] hover:bg-[var(--board-panel-2)] disabled:opacity-40'
 
 // ponytail: a standalone guest on its own partition. BrowserPane needs a
 // tab-strip browser tab, which would leak board tiles into Classic tabs.
@@ -201,6 +142,12 @@ export function WebTileCard({
         isMainFrame?: boolean
       }
       const code = (event as Event & { errorCode?: number }).errorCode
+      // Why: Chromium reports a cancelled or superseded load (Reload pressed
+      // mid-load, a redirect race) as ERR_ABORTED even when the page that
+      // replaces it loads fine; an error panel would hide a working page.
+      if (code === ERR_ABORTED) {
+        return
+      }
       // Why: an agent often prints the URL before the server accepts connections; keep retrying briefly.
       if (
         detail.isMainFrame !== false &&
@@ -433,19 +380,7 @@ export function WebTileCard({
   }, [glance, onScreen, navSeq, loadSeq])
 
   const device = findWebTileDevice(card.device)
-  const scale = device ? deviceFitScale(device, bodySize) : 1
-  // Why: the device keeps its real CSS size (so the page lays out as on that screen)
-  // and is scaled down to fit; the same element keeps the webview, so no reload.
-  const frameStyle: React.CSSProperties = device
-    ? {
-        width: device.width,
-        height: device.height,
-        left: Math.max(0, (bodySize.width - device.width * scale) / 2),
-        top: Math.max(0, (bodySize.height - device.height * scale) / 2),
-        transform: `scale(${scale})`,
-        transformOrigin: 'top left'
-      }
-    : { inset: 0 }
+  const frameStyle = webTileFrameStyle(device, bodySize)
 
   // Why: detached DevTools stay as the fallback when Electron refuses to dock.
   const openDetachedInspector = (): void => {
@@ -482,56 +417,14 @@ export function WebTileCard({
         cardId={card.id}
         driverAgentId={card.driverCardId ? consoleDriverAgentId(card.driverCardId) : null}
       />
-      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-[var(--board-panel-border)] px-2">
-        <button
-          type="button"
-          aria-label={translate('board.web.back', 'Back')}
-          className={NAV_BUTTON}
-          disabled={!nav.back}
-          onClick={() => webviewRef.current?.goBack()}
-        >
-          <ArrowLeft className="size-4" />
-        </button>
-        <button
-          type="button"
-          aria-label={translate('board.web.forward', 'Forward')}
-          className={NAV_BUTTON}
-          disabled={!nav.forward}
-          onClick={() => webviewRef.current?.goForward()}
-        >
-          <ArrowRight className="size-4" />
-        </button>
-        <button
-          type="button"
-          aria-label={translate('board.web.reload', 'Reload')}
-          title={translate(
-            'board.web.reloadHint',
-            'Reload · Shift-click for a hard reload (skip cache)'
-          )}
-          className={NAV_BUTTON}
-          onClick={(e) =>
-            e.shiftKey ? webviewRef.current?.reloadIgnoringCache() : webviewRef.current?.reload()
-          }
-        >
-          <RotateCw className="size-4" />
-        </button>
-        <label className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-full bg-[var(--board-panel-2)] px-3">
-          <Globe className="size-3.5 shrink-0 text-[var(--board-text-muted)]" />
-          <input
-            value={draft}
-            aria-label={translate('board.web.address', 'Address')}
-            placeholder={translate('board.web.placeholder', 'localhost:3000')}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                navigate()
-              } else if (e.key === 'Escape') {
-                setDraft(card.url)
-              }
-            }}
-            className="min-w-0 flex-1 border-0 bg-transparent font-mono text-[12px] text-[var(--board-text)] outline-none placeholder:text-[var(--board-text-muted)]"
-          />
-        </label>
+      <WebTileNavigation
+        guest={webviewRef}
+        nav={nav}
+        draft={draft}
+        url={card.url}
+        onDraftChange={setDraft}
+        onNavigate={navigate}
+      >
         {worktreeId ? <WebTileLinkControls worktreeId={worktreeId} tile={card} /> : null}
         {worktreeId ? (
           <WebTileExtras
@@ -544,52 +437,20 @@ export function WebTileCard({
             onOpenDetachedInspector={openDetachedInspector}
           />
         ) : null}
-      </div>
+      </WebTileNavigation>
       <div className="flex min-h-0 flex-1">
-        <div
-          ref={setBodyRef}
-          // Why: clip, not hidden: a hidden box can still be scrolled by focus reveal, moving the page under a click.
-          className={`relative min-h-0 min-w-0 flex-1 overflow-clip ${device ? 'bg-[var(--board-panel-2)]' : 'bg-[var(--board-panel)]'}`}
-        >
-          <div
-            ref={containerRef}
-            // Why: the cursor overlay finds this tile's webview by card id to map guest px to the screen.
-            {...{ [WEB_TILE_ID_ATTRIBUTE]: card.id }}
-            className={
-              device
-                ? 'absolute overflow-clip bg-[var(--board-panel)] shadow-(--board-shadow)'
-                : 'absolute'
-            }
-            style={frameStyle}
-          />
-          {glance && (
-            // Why: a shield over the guest so a zoomed-out click selects the card
-            // instead of landing in the page; shows the still when one exists,
-            // otherwise the live page shows through.
-            <div
-              data-board-card-glance
-              data-board-web-glance
-              className="absolute cursor-zoom-in overflow-clip select-none"
-              style={frameStyle}
-            >
-              {thumbnail ? (
-                <img
-                  src={thumbnail}
-                  alt=""
-                  draggable={false}
-                  className="size-full object-cover object-top-left"
-                />
-              ) : null}
-            </div>
-          )}
-          {(error || waiting || !card.url) && (
-            <div className="absolute inset-0 flex items-center justify-center bg-[var(--board-panel)]/85 p-4 text-center text-[13px] text-[var(--board-text-muted)]">
-              {waiting
-                ? translate('board.web.waiting', 'Waiting for the dev server to start…')
-                : (error ?? translate('board.web.empty', 'Type an address above to load a page.'))}
-            </div>
-          )}
-        </div>
+        <WebTilePageViewport
+          onBody={setBodyRef}
+          guestContainer={containerRef}
+          cardId={card.id}
+          emulated={Boolean(device)}
+          frameStyle={frameStyle}
+          glance={glance}
+          thumbnail={thumbnail}
+          error={error}
+          waiting={waiting}
+          url={card.url}
+        />
         {inspectorDocked ? (
           <WebTileInspectorDock
             getGuest={() => webviewRef.current}

@@ -30,6 +30,7 @@
     "productionProfileIsNotDevelopmentProfile": true,
     "bulkMergeApplicationDataDirectories": false
   },
-  "status": "source baseline established; pending fixes are not integrated or installed",
-  "purpose": "Human and tooling reference; this manifest does not replace the gated installer or implement a data migration."
+  "status": "selected quick-win fixes integrated; 180 focused tests, Node/CLI and changed-renderer typechecks pass; full frontend project check/build/package/UI acceptance pending; installed build93 unchanged",
+  "purpose": "Human and tooling reference; this manifest does not replace the gated installer or implement a data migration.",
+  "quickWinAudit": "dobius/plans/REPAIR-quick-wins-20261212.md"
 }

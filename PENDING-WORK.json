@@ -90,8 +90,8 @@
     {
       "name": "Interrupted Board pointer gesture cleanup and selection cache",
       "revision": "315a9988",
-      "state": "Committed repair outside installed source; not integrated",
-      "remaining": "Carry existing repair onto release baseline, rerun relevant tests and lost-capture/blur/cancel/drag UI acceptance. Two-file extraction proposal was never applied.",
+      "state": "Integrated into current V2 source; focused component regression coverage passes; not installed",
+      "remaining": "Shared capture listeners handle lost capture/cancel/outside release/button-free move/new press/blur; selection cache resets. Complete actual packaged Board gesture acceptance before release.",
       "priority": "P1"
     },
     {
@@ -111,8 +111,8 @@
     {
       "name": "Worktree discovery expiration, retry and caught-error authority",
       "revision": "176055d0 / 45977671 / 54e1a2c9",
-      "state": "Committed, historically reviewed; not installed",
-      "remaining": "Fresh integrated tests, packaged/runtime and UI acceptance.",
+      "state": "Integrated into current V2 source; selected runtime and Git/helper regressions pass; not installed",
+      "remaining": "Completion-based TTL and failed-scan retry/lineage preservation integrated; cancellation forwarding corrected. Controlled 100-poll cache reuse verified; production scan-rate reduction and SSH acceptance remain unmeasured.",
       "priority": "P1"
     },
     {
@@ -146,15 +146,15 @@
     {
       "name": "Web-tile reload ERR_ABORTED handling",
       "revision": "a724e729",
-      "state": "Committed local fix; absent from installed source",
-      "remaining": "Integrate targeted guard and test reload. Original tile-disappears report remains unproven; distinguish disappearance, blanking and camera movement.",
+      "state": "Integrated ERR_ABORTED guard into current V2 source; component regressions pass; not installed",
+      "remaining": "Superseded navigation no longer creates the error overlay. Original tile-disappears report remains unproved; verify packaged Electron webview reload behavior.",
       "priority": "P2"
     },
     {
       "name": "Rapid zoom console-preservation regression",
       "revision": "627b21d4",
-      "state": "Additional regression test not carried into installed lineage",
-      "remaining": "Carry the stronger test and verify actual UI. This is not an entirely missing production zoom repair.",
+      "state": "Stronger rapid-zoom regression integrated into current V2 source; component test and failing-shape control pass",
+      "remaining": "Existing production StablePortal repair retained; real packaged zoom with live PTYs remains an acceptance gate.",
       "priority": "P2"
     },
     {
@@ -219,6 +219,25 @@
       "state": "Unreconciled historical watcher, screen ownership, agent-memory, paused-process and orchestration changes",
       "remaining": "Check semantic equivalents and current product scope; no readiness inferred from commit messages.",
       "priority": "P2"
+    }
+  ],
+  "lastIntegrationAuditAt": "2026-12-12T09:58:47.794485+00:00",
+  "quickWinAudit": "dobius/plans/REPAIR-quick-wins-20261212.md",
+  "additionalReportedIssues": [
+    {
+      "id": "QW06",
+      "title": "App does not fill usable window/screen; Board toolbar partly clipped",
+      "state": "Reported; no speculative layout patch applied",
+      "scope": "Black notch bar explicitly excluded by user. Read-only AX snapshot showed normal window mode; native full-screen false. Reproduce toolbar overlap and establish intended maximize/full-screen behavior."
+    }
+  ],
+  "localServiceRepairs": [
+    {
+      "id": "QW03",
+      "name": "Priority monitor optional-listener discovery",
+      "canonicalSource": "scripts/terminal-priority/",
+      "state": "Repaired, 11 tests passed, live dry run succeeded, local launch agent reloaded",
+      "scope": "Accept clean lsof no-match only. Process-protection policy unchanged; absent required protection evidence still skips priority changes. Does not install a new application."
     }
   ]
 }

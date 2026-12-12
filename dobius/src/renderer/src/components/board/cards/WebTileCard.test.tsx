@@ -101,8 +101,40 @@ describe('WebTileCard zoomed out', () => {
   })
 })
 
+describe('WebTileCard load failures', () => {
+  function failLoad(errorCode: number): void {
+    const webview = container.querySelector('webview')
+    act(() => {
+      webview?.dispatchEvent(
+        Object.assign(new Event('did-fail-load'), {
+          errorCode,
+          errorDescription: '',
+          validatedURL: card.url,
+          isMainFrame: true
+        })
+      )
+    })
+  }
+
+  it('keeps the page visible when a reload aborts the load in flight', () => {
+    render(1)
+    failLoad(-3)
+    expect(container.textContent).not.toContain('Could not load')
+  })
+
+  it('still reports a real load failure', () => {
+    render(1)
+    failLoad(-106)
+    expect(container.textContent).toContain('Could not load')
+  })
+})
+
 describe('WebTileCard sessions and popups', () => {
-  type PopupListener = (event: { guestWebContentsId: number; url: string; disposition: string }) => void
+  type PopupListener = (event: {
+    guestWebContentsId: number
+    url: string
+    disposition: string
+  }) => void
   let popupListener: PopupListener | null
   let registerGuest: ReturnType<typeof vi.fn>
   let unregisterGuest: ReturnType<typeof vi.fn>
@@ -213,11 +245,19 @@ describe('WebTileCard sessions and popups', () => {
     fakeAttach(42)
     expect(popupListener).not.toBeNull()
     act(() => {
-      popupListener?.({ guestWebContentsId: 99, url: 'https://other.example/', disposition: 'new-window' })
+      popupListener?.({
+        guestWebContentsId: 99,
+        url: 'https://other.example/',
+        disposition: 'new-window'
+      })
     })
     expect(getBoard(useAppStore.getState(), WT).cards).toHaveLength(1)
     act(() => {
-      popupListener?.({ guestWebContentsId: 42, url: 'https://example.com/login', disposition: 'new-window' })
+      popupListener?.({
+        guestWebContentsId: 42,
+        url: 'https://example.com/login',
+        disposition: 'new-window'
+      })
     })
     const cards = getBoard(useAppStore.getState(), WT).cards
     expect(cards).toHaveLength(2)
@@ -240,7 +280,11 @@ describe('WebTileCard sessions and popups', () => {
     fakeAttach(43)
     for (let i = 0; i < 7; i += 1) {
       act(() => {
-        popupListener?.({ guestWebContentsId: 43, url: `https://example.com/${i}`, disposition: 'new-window' })
+        popupListener?.({
+          guestWebContentsId: 43,
+          url: `https://example.com/${i}`,
+          disposition: 'new-window'
+        })
       })
     }
     // Source + 5 siblings; the 6th and 7th were refused.
