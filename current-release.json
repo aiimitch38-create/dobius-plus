@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "product": "Dobius+ V2",
+  "repository": "statusdigitalmarketing/dobius-plus",
+  "applicationSource": "dobius",
+  "integrationBranch": "integration/dobius-current",
+  "installedBaseline": {
+    "commit": "c798d5b69e7c2fbd9d018f75776f8f96a7468a0d",
+    "version": "2.4.8",
+    "buildNumber": 93
+  },
+  "releaseRules": {
+    "preserveInstalledBaselineAncestry": true,
+    "packageLegacyRootApplication": false,
+    "installer": "scripts/install-dobius-gated.sh",
+    "productionProfileIsNotDevelopmentProfile": true,
+    "bulkMergeApplicationDataDirectories": false
+  },
+  "status": "source baseline established; pending fixes are not integrated or installed",
+  "purpose": "Human and tooling reference; this manifest does not replace the gated installer or implement a data migration."
+}

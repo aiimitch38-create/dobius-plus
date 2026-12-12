@@ -9,6 +9,13 @@ through, with Adam as a full-presence personal agent, not a bolt-on chatbot.
 
 ## Canonical Workspace and Installed App
 
+For the current installed-release integration line, use the linked worktree
+`~/Projects (Code)/Dobius/dobius-current`, branch `integration/dobius-current`.
+Read `../CURRENT-SOURCE.txt` and `../current-release.json` first. This line starts
+from installed build93 / `c798d5b6`; carry selected older fixes forward while
+preserving that ancestry. The older canonical checkout's dirty work and the
+historical installed-source checkout must remain intact.
+
 This `dobius/` directory is the app source (Dobius+ V2) inside the one real
 Dobius+ repo: `~/Projects (Code)/Dobius/dobius-plus`.
 

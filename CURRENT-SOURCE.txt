@@ -1,0 +1,72 @@
+DOBIUS CURRENT RELEASE SOURCE
+
+This linked worktree is the clean integration home for Carson's installed
+Dobius+ V2 release. It shares the existing Git repository and history; it is
+not a new clone or an independent product repository.
+
+Current workspace: ~/Projects (Code)/Dobius/dobius-current
+Branch: integration/dobius-current
+Application code: dobius/
+Installed baseline: c798d5b69e7c2fbd9d018f75776f8f96a7468a0d
+Installed version/build at establishment: 2.4.8 / 93
+
+New work for this current release should branch from integration/dobius-current.
+The old canonical checkout remains available with its dirty work preserved.
+The installed-source checkout under BUGS/outputs remains the historical build
+receipt and must not be moved out from under its provenance records.
+
+Source selection
+---------------
+The repository root also contains a legacy 1.0.x application. Build and package
+the V2 application under dobius/, using RELEASING.md and the gated installer.
+Do not switch to origin/main merely because its name says main: it has a
+different history from the installed release. Do not replace an old branch's
+whole source tree over this one. Bring selected fixes forward and preserve
+the installed baseline in ancestry.
+
+Pending work
+------------
+The December 12 local sweep is recorded in the existing BUGS workspace at
+outputs/install-sweep-20261212/REPORT.txt and release-inventory.json. It lists
+24 workstreams and their exact evidence and limitations. Source setup here
+does not mean those changes have been integrated or released.
+
+Priorities: resource admission coverage, exact-pane session recovery,
+truthful status/delivery, Loops stability and interrupted pointer cleanup.
+Review overlaps before carrying multiple coordinator/recovery implementations.
+
+Data ownership
+--------------
+Production Dobius state currently lives at:
+  ~/Library/Application Support/dobius-plus
+The Dobius+ compatibility directory contains a runtime-pointer symlink into
+that directory; it is not a second full application database.
+
+V2 development defaults to:
+  ~/Library/Application Support/Dobius+-dev
+An explicit isolated development profile may be used through the existing
+DOBIUS_DEV_USER_DATA_PATH mechanism. Never point a development experiment at
+the production directory. Tests use their existing isolated profile mechanism.
+
+Terminal-daemon state is separate:
+  ~/Library/Application Support/dobius-terminal
+Adam's existing Hermes identity, memories, cron and session history belong to:
+  ~/.hermes/profiles/adam
+Hermes engine source belongs to ~/.hermes/hermes-agent, not to the app-data
+directory. Other Hermes profiles and hermes-desktop are separate environments.
+
+Multiple directories do not imply that their contents should be merged.
+For any later migration, establish a consistent recoverable snapshot, compare
+schema and stable record IDs, preserve project/card/thread ownership, preview
+conflicts, and verify the result before retiring an old location. Do not copy
+a live SQLite database without its supported consistency/snapshot mechanism.
+
+Release acceptance
+------------------
+Current-source setup does not install the application or change live sessions.
+Complete scoped integration and review, full typecheck/build, sufficient measured
+build/stage/rollback space, exact artifact provenance, and actual Home/Board/voice
+and recovery acceptance before releasing through the gated installer.
+
+Existing worktrees, refs, data, credentials and profiles are preserved. Archive
+or remove old checkouts only after all wanted work has an evidenced disposition.
