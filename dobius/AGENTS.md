@@ -29,8 +29,10 @@ Dobius+ repo: `~/Projects (Code)/Dobius/dobius-plus`.
   `scripts/install-dobius-gated.sh dobius/dist/mac-arm64/Dobius+.app`.
   Flags, exit codes and rollback are in `../RELEASING.md`.
 - Work local-first: build, test, and install on this machine until the app is
-  in a good working state. Push to `statusdigitalmarketing/dobius-plus` and
-  open a PR only after reaching a stable checkpoint.
+  in a good working state. Carson's product repository for this line is
+  `aiimitch38-create/dobius-plus`, remote `fork`; `origin` remains the separate
+  `statusdigitalmarketing/dobius-plus` upstream. Publish only to the intended
+  repository after reaching a stable checkpoint and within authorized scope.
 - Before installing, verify with `git rev-parse --show-toplevel` that you are
   in that repo (or one of its worktrees).
 

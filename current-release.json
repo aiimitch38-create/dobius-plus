@@ -1,7 +1,15 @@
 {
   "schemaVersion": 1,
   "product": "Dobius+ V2",
-  "repository": "statusdigitalmarketing/dobius-plus",
+  "repository": "aiimitch38-create/dobius-plus",
+  "sourceRemote": "fork",
+  "upstreamRepository": "statusdigitalmarketing/dobius-plus",
+  "verifiedForkLineage": {
+    "branch": "aiimitch38-create/workstation-build",
+    "commit": "843d4439167dc4396bfef80e9a32cacb29f42f12",
+    "isInstalledBaselineAncestor": true,
+    "additionalInstalledCommits": 31
+  },
   "applicationSource": "dobius",
   "integrationBranch": "integration/dobius-current",
   "installedBaseline": {
