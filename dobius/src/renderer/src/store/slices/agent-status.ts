@@ -600,6 +600,8 @@ function recoveryRecordMatches(
     existing.tabId === next.tabId &&
     existing.providerSession.key === next.providerSession.key &&
     existing.providerSession.id === next.providerSession.id &&
+    existing.state === next.state &&
+    existing.interrupted === next.interrupted &&
     launchConfigsEqual(existing.launchConfig, next.launchConfig)
   )
 }
@@ -1151,18 +1153,22 @@ export const createAgentStatusSlice: StateCreator<AppState, [], [], AgentStatusS
           : undefined
         const existingSleepingRecord = s.sleepingAgentSessionsByPaneKey[paneKey]
         const matchedSleepingLaunchConfig =
-          payload.state !== 'done' &&
+          payload.interrupted !== true &&
           existingSleepingRecord?.launchConfig &&
           existingSleepingRecord.agent === identity.agentType &&
           providerSession &&
-          providerSessionsEqual(existingSleepingRecord.providerSession, providerSession)
+          providerSessionsEqual(existingSleepingRecord.providerSession, providerSession) &&
+          (payload.state !== 'done' ||
+            (existingSleepingRecord.resumeOwner?.ptyId === metadata?.ptyId &&
+              existingSleepingRecord.resumeOwner?.launchToken === metadata?.launchToken &&
+              existingSleepingRecord.connectionId === metadata?.connectionId))
             ? existingSleepingRecord.launchConfig
             : undefined
         // Why: pane keys can be reused after a manually-started agent replaces
         // an Dobius+-launched one. Once the provider session changes, the old
         // pane-key launch registry must not bleed options into the new session.
         const launchConfigSource =
-          (payload.state !== 'done' && !providerSessionChanged && metadata?.launchToken
+          (!providerSessionChanged && metadata?.launchToken && payload.interrupted !== true
             ? metadata?.launchConfig
             : undefined) ??
           matchedRegistryLaunchConfig ??
@@ -1280,10 +1286,10 @@ export const createAgentStatusSlice: StateCreator<AppState, [], [], AgentStatusS
           (entry) => entry.paneKey === paneKey
         )
         const liveRecoveryWorktreeId =
-          entry.state === 'done'
+          entry.interrupted === true
             ? null
             : (entry.worktreeId ?? findAgentPaneWorktreeId(s, entry.paneKey))
-        const liveRecoveryRecord = liveRecoveryWorktreeId
+        const recoveryCandidate = liveRecoveryWorktreeId
           ? sleepingRecordFromEntry({
               state: s,
               entry,
@@ -1293,6 +1299,10 @@ export const createAgentStatusSlice: StateCreator<AppState, [], [], AgentStatusS
               origin: 'live'
             })
           : null
+        // A completed turn can leave the TUI open at its prompt. Preserve that
+        // conversation only with exact pane/launch proof; cancellation stays stopped.
+        const liveRecoveryRecord =
+          entry.state !== 'done' || recoveryCandidate?.resumeOwner ? recoveryCandidate : null
         let nextSleepingAgentSessions = s.sleepingAgentSessionsByPaneKey
         let nextLaunchConfigs = s.agentLaunchConfigByPaneKey
         if (
@@ -1500,6 +1510,8 @@ export const createAgentStatusSlice: StateCreator<AppState, [], [], AgentStatusS
     },
 
     dropAgentStatus: (paneKey) => {
+      // Command exit/dismissal revokes recovery as well as the visible row.
+      get().clearSleepingAgentSession(paneKey)
       // Why: single sync read — zustand set is synchronous, so the value we
       // observe inside the set callback is the same one we would re-read via
       // get() immediately after. Capture it once from inside the callback
@@ -2038,11 +2050,8 @@ export const createAgentStatusSlice: StateCreator<AppState, [], [], AgentStatusS
     },
 
     captureAllSleepingAgentSessions: () => {
-      // Why: the quit flush must persist provider session ids for every live
-      // agent pane — otherwise agents whose daemon PTYs die while the app is
-      // closed have nothing to `--resume` from (#5232). Only live entries are
-      // captured: retained rows belong to panes the user already closed, and
-      // `done` sessions have nothing to resume.
+      // Preserve conversations from open panes, including an idle TUI whose
+      // turn completed. Retained rows and deliberate interruptions stay stopped.
       set((s) => {
         const capturedAt = Date.now()
         const next: Record<string, SleepingAgentSessionRecord> = {
@@ -2050,7 +2059,11 @@ export const createAgentStatusSlice: StateCreator<AppState, [], [], AgentStatusS
         }
         let changed = false
         for (const entry of Object.values(s.agentStatusByPaneKey)) {
-          if (entry.state === 'done') {
+          if (entry.interrupted === true) {
+            if (next[entry.paneKey]) {
+              delete next[entry.paneKey]
+              changed = true
+            }
             continue
           }
           const worktreeId = entry.worktreeId ?? findAgentPaneWorktreeId(s, entry.paneKey)
@@ -2065,7 +2078,11 @@ export const createAgentStatusSlice: StateCreator<AppState, [], [], AgentStatusS
             launchConfig: getLaunchConfigForEntry(s, entry),
             origin: 'quit'
           })
-          if (record && next[record.paneKey] !== record) {
+          if (
+            record &&
+            (entry.state !== 'done' || record.resumeOwner) &&
+            next[record.paneKey] !== record
+          ) {
             next[record.paneKey] = record
             changed = true
           }

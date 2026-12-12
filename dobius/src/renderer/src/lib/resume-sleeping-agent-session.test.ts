@@ -1,15 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SleepingAgentSessionRecord } from '../../../shared/agent-session-resume'
 import type { AgentResumeOwner } from '../../../shared/agent-resume-owner'
 import { getAgentResumeSpawnTarget } from '../../../shared/agent-resume-owner'
-import { makePaneKey, parsePaneKey } from '../../../shared/stable-pane-id'
+import { makePaneKey } from '../../../shared/stable-pane-id'
 import { parseWorkspaceSession } from '../../../shared/workspace-session-schema'
 import { useAppStore } from '@/store'
 import { resumeSleepingAgentSessionsForWorktree } from './resume-sleeping-agent-session'
 
+import {
+  LEAF_ID,
+  OTHER_LEAF_ID,
+  makeRecord,
+  makeTerminalTab,
+  makeLayout,
+  makeSplitLayout,
+  makeActiveTerminalState
+} from './sleeping-agent-session-fixtures'
+
 const initialAppStoreState = useAppStore.getState()
-const LEAF_ID = '11111111-1111-4111-8111-111111111111'
-const OTHER_LEAF_ID = '22222222-2222-4222-8222-222222222222'
 const claimAgentResume = vi.fn(async (owner: AgentResumeOwner) => ({
   ok: true as const,
   token: 'claim-token',
@@ -29,92 +36,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
   useAppStore.setState(initialAppStoreState, true)
 })
-
-function makeRecord(
-  overrides: Partial<SleepingAgentSessionRecord> = {}
-): SleepingAgentSessionRecord {
-  const record: SleepingAgentSessionRecord = {
-    paneKey: makePaneKey('tab-1', LEAF_ID),
-    tabId: 'tab-1',
-    worktreeId: 'wt-1',
-    agent: 'claude',
-    providerSession: { key: 'session_id', id: 'sess-1' },
-    prompt: 'finish the task',
-    state: 'working',
-    capturedAt: 1,
-    updatedAt: 1,
-    ...overrides
-  }
-  if (!('resumeOwner' in overrides)) {
-    const pane = parsePaneKey(record.paneKey)
-    if (pane) {
-      record.resumeOwner = {
-        authority: record.connectionId
-          ? { kind: 'ssh', connectionId: record.connectionId }
-          : { kind: 'local' },
-        worktreeId: record.worktreeId,
-        tabId: record.tabId ?? pane.tabId,
-        leafId: pane.leafId,
-        paneKey: record.paneKey,
-        ptyId: 'pty-1',
-        launchToken: 'launch-1',
-        agent: record.agent as AgentResumeOwner['agent'],
-        providerSession: record.providerSession
-      }
-    }
-  }
-  return record
-}
-
-function makeTerminalTab(id: string, worktreeId: string): Record<string, unknown> {
-  return {
-    id,
-    ptyId: null,
-    worktreeId,
-    title: 'shell',
-    customTitle: null,
-    color: null,
-    sortOrder: 0,
-    createdAt: 1
-  }
-}
-
-function makeLayout(leafId: string, ptyId = 'pty-1'): Record<string, unknown> {
-  return {
-    root: { type: 'leaf', leafId },
-    activeLeafId: leafId,
-    expandedLeafId: null,
-    ptyIdsByLeafId: { [leafId]: ptyId }
-  }
-}
-
-function makeSplitLayout(
-  leafId: string,
-  otherLeafId: string,
-  ptyIdsByLeafId: Record<string, string>
-): Record<string, unknown> {
-  return {
-    root: {
-      type: 'split',
-      direction: 'horizontal',
-      first: { type: 'leaf', leafId },
-      second: { type: 'leaf', leafId: otherLeafId },
-      ratio: 0.5
-    },
-    activeLeafId: leafId,
-    expandedLeafId: null,
-    ptyIdsByLeafId
-  }
-}
-
-function makeActiveTerminalState(tabId: string, worktreeId = 'wt-1'): Record<string, unknown> {
-  return {
-    activeWorktreeId: worktreeId,
-    activeTabType: 'terminal',
-    activeTabId: tabId,
-    activeTabIdByWorktree: { [worktreeId]: tabId }
-  }
-}
 
 describe('resumeSleepingAgentSessionsForWorktree', async () => {
   it('skips worktree-sleep records owned by a preserved stable UUID pane', async () => {
@@ -354,7 +275,7 @@ describe('resumeSleepingAgentSessionsForWorktree', async () => {
     expect(state.sleepingAgentSessionsByPaneKey[record.paneKey]).toBe(record)
   })
 
-  it('resumes live stable-pane records when the preserved leaf has no PTY to cold-restore', async () => {
+  it('keeps live records for their original pane when its PTY binding is missing', async () => {
     const paneKey = makePaneKey('tab-1', LEAF_ID)
     const record = makeRecord({ paneKey, origin: 'live' })
     useAppStore.setState({
@@ -373,10 +294,9 @@ describe('resumeSleepingAgentSessionsForWorktree', async () => {
     const launched = await resumeSleepingAgentSessionsForWorktree('wt-1')
 
     const state = useAppStore.getState()
-    const resumedTab = state.tabsByWorktree['wt-1']?.find((tab) => tab.id !== 'tab-1')
-    expect(launched).toBe(1)
-    expect(resumedTab?.launchAgent).toBe('claude')
-    expect(state.pendingStartupByTabId[resumedTab!.id]?.showSessionRestoredBanner).toBe(true)
+    expect(launched).toBe(0)
+    expect(state.tabsByWorktree['wt-1']).toHaveLength(1)
+    expect(state.pendingStartupByTabId).toEqual({})
     expect(state.sleepingAgentSessionsByPaneKey[record.paneKey]).toBe(record)
   })
 
@@ -397,10 +317,9 @@ describe('resumeSleepingAgentSessionsForWorktree', async () => {
     const launched = await resumeSleepingAgentSessionsForWorktree('wt-1')
 
     const state = useAppStore.getState()
-    const resumedTab = state.tabsByWorktree['wt-1']?.find((tab) => tab.id !== 'tab-1')
-    expect(launched).toBe(1)
-    expect(resumedTab?.launchAgent).toBe('claude')
-    expect(state.pendingStartupByTabId[resumedTab!.id]?.showSessionRestoredBanner).toBe(true)
+    expect(launched).toBe(0)
+    expect(state.tabsByWorktree['wt-1']).toHaveLength(1)
+    expect(state.pendingStartupByTabId).toEqual({})
     expect(state.sleepingAgentSessionsByPaneKey[record.paneKey]).toBe(record)
   })
 

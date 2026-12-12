@@ -1415,16 +1415,31 @@ export function registerPtyHandlers(
     const saved = session?.sleepingAgentSessionsByPaneKey?.[owner.paneKey]
     const layoutPtyId =
       session?.terminalLayoutsByTabId?.[owner.tabId]?.ptyIdsByLeafId?.[owner.leafId]
-    const status = agentHookServer
-      .getStatusSnapshot()
-      .find((entry) => entry.paneKey === owner.paneKey)
+    const statuses = agentHookServer.getStatusSnapshot()
+    const status = statuses.find((entry) => entry.paneKey === owner.paneKey)
+    // An idle TUI in another pane still owns its conversation. Completion of
+    // its last turn is not permission to launch a second process on that thread.
+    const runningElsewhere = statuses.some(
+      (entry) =>
+        entry.ptyId !== owner.ptyId &&
+        entry.agentType === owner.agent &&
+        entry.providerSession?.key === owner.providerSession.key &&
+        entry.providerSession?.id === owner.providerSession.id &&
+        entry.connectionId ===
+          (owner.authority.kind === 'ssh' ? owner.authority.connectionId : null) &&
+        Boolean(entry.ptyId) &&
+        hasLivePty(entry.ptyId as string)
+    )
     if (
+      runningElsewhere ||
       (!saved && !allowClaimedOwnerAfterRecordClear) ||
       (saved &&
-        (!saved.resumeOwner ||
+        (saved.interrupted === true ||
+          !saved.resumeOwner ||
           getAgentResumeOwnerFingerprint(saved.resumeOwner) !==
             getAgentResumeOwnerFingerprint(owner) ||
           saved.worktreeId !== owner.worktreeId ||
+          (saved.tabId !== undefined && saved.tabId !== owner.tabId) ||
           (saved.connectionId ?? null) !==
             (owner.authority.kind === 'ssh' ? owner.authority.connectionId : null) ||
           saved.agent !== owner.agent ||
@@ -1440,7 +1455,7 @@ export function registerPtyHandlers(
             (owner.authority.kind === 'ssh' ? owner.authority.connectionId : null) ||
           status.providerSession?.key !== owner.providerSession.key ||
           status.providerSession?.id !== owner.providerSession.id ||
-          status.state === 'done'))
+          status.interrupted === true))
     ) {
       return false
     }

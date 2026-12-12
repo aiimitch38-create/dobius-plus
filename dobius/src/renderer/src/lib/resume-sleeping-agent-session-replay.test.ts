@@ -44,7 +44,7 @@ function makeRecord(
     state: 'working',
     capturedAt: 1,
     updatedAt: 1,
-    origin: 'live',
+    origin: 'worktree-sleep',
     ...overrides
   }
   const parsed = record.paneKey === makePaneKey('old-tab', LEAF_ID) ? { leafId: LEAF_ID } : null
@@ -70,23 +70,28 @@ function makeTerminalTab(id: string): Record<string, unknown> {
 
 describe('resumeSleepingAgentSessionsForWorktree replay protection', async () => {
   it.each([
-    ['quit-captured', 'quit'],
-    ['live-checkpoint', 'live'],
-    ['legacy sleep', undefined]
+    ['quit-captured', 'quit', 0],
+    ['live-checkpoint', 'live', 0],
+    ['legacy sleep', undefined, 1]
   ] as const)(
-    'resumes %s records when no preserved pane can own recovery',
-    async (_label, origin) => {
-      const record = makeRecord(origin ? { origin } : {})
+    'routes %s records to their owning recovery path',
+    async (_label, origin, expectedLaunches) => {
+      const record = makeRecord({ origin })
       useAppStore.setState({
         tabsByWorktree: { 'wt-1': [makeTerminalTab('tab-1')] },
         sleepingAgentSessionsByPaneKey: { [record.paneKey]: record }
       } as never)
 
-      expect(await resumeSleepingAgentSessionsForWorktree('wt-1')).toBe(1)
+      expect(await resumeSleepingAgentSessionsForWorktree('wt-1')).toBe(expectedLaunches)
       const state = useAppStore.getState()
       const resumedTab = state.tabsByWorktree['wt-1']?.find((tab) => tab.id !== 'tab-1')
-      expect(resumedTab?.launchAgent).toBe('codex')
-      expect(state.pendingStartupByTabId[resumedTab!.id]?.showSessionRestoredBanner).toBe(true)
+      if (expectedLaunches) {
+        expect(resumedTab?.launchAgent).toBe('codex')
+        expect(state.pendingStartupByTabId[resumedTab!.id]?.showSessionRestoredBanner).toBe(true)
+      } else {
+        expect(resumedTab).toBeUndefined()
+        expect(claimAgentResume).not.toHaveBeenCalled()
+      }
       expect(state.sleepingAgentSessionsByPaneKey[record.paneKey]).toBe(record)
     }
   )

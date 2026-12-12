@@ -92,8 +92,10 @@ export function createBoardResumeRegistry(): BoardResumeRegistry {
 
 export type LivePaneSession = {
   tabId?: string
+  worktreeId?: string
+  agent?: string
   state: string
-  providerSession?: { id: string } | null
+  providerSession?: AgentProviderSessionMetadata | null
 }
 
 /**
@@ -111,7 +113,9 @@ export function resumableBoardEntries(
       !liveSessions.some(
         (live) =>
           live.tabId === entry.tabId &&
-          live.state !== 'done' &&
+          live.worktreeId === entry.worktreeId &&
+          live.agent === entry.agent &&
+          live.providerSession?.key === entry.providerSession.key &&
           live.providerSession?.id === entry.providerSession.id
       )
   )

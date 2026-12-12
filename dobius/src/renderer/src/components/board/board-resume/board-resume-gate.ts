@@ -40,6 +40,8 @@ export function boardConsoleTabIds(state: AppState, worktreeId: string): Set<str
 export function livePaneSessions(state: AppState): LivePaneSession[] {
   return Object.entries(state.agentStatusByPaneKey).map(([paneKey, entry]) => ({
     tabId: parsePaneKey(paneKey)?.tabId,
+    worktreeId: entry.worktreeId,
+    agent: entry.agentType,
     state: entry.state,
     providerSession: entry.providerSession ?? null
   }))

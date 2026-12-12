@@ -57,7 +57,9 @@ export function getCurrentPaneOwnedClaimKeys(
       state.sleepingAgentSessionsByPaneKey[record.paneKey] === record &&
       !isInvalidWorktreeActivationRecord(record) &&
       !isPassiveCompletedHibernationEvidence(record) &&
-      recordPaneIsOwnedByPreservedPane(record, state)
+      (record.origin === 'quit' ||
+        record.origin === 'live' ||
+        recordPaneIsOwnedByPreservedPane(record, state))
     ) {
       keys.add(getProviderSessionClaimKey(record))
     }

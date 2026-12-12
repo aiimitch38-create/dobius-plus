@@ -1697,11 +1697,13 @@ export function connectPanePty(
       // Why: an Dobius+-started agent can exit before its first hook status. The
       // launch registry was still created up front, so clear it on command exit.
       state.clearAgentLaunchConfig(cacheKey)
+      state.clearSleepingAgentSession(cacheKey)
       return
     }
     const current = state.agentStatusByPaneKey[cacheKey]
     if (!current) {
       state.clearAgentLaunchConfig(cacheKey)
+      state.clearSleepingAgentSession(cacheKey)
       return
     }
     const unchanged =
@@ -3458,6 +3460,9 @@ export function connectPanePty(
       const entry = state.agentStatusByPaneKey[cacheKey]
       const sleepingRecordEntry = getSleepingRecordForPane(state)
       const sleepingRecord = sleepingRecordEntry?.record
+      if (entry?.interrupted === true || sleepingRecord?.interrupted === true) {
+        return null
+      }
       const liveEntry = entry && entry.state !== 'done' ? entry : null
       const useLiveEntry = Boolean(liveEntry)
       const resumeOwner = sleepingRecord?.resumeOwner
@@ -3473,6 +3478,8 @@ export function connectPanePty(
           resumeOwner.tabId !== deps.tabId ||
           resumeOwner.leafId !== pane.leafId ||
           resumeOwner.worktreeId !== deps.worktreeId ||
+          sleepingRecord?.worktreeId !== deps.worktreeId ||
+          sleepingRecord?.tabId !== deps.tabId ||
           resumeOwner.agent !== agent ||
           currentLayoutPtyId !== resumeOwner.ptyId ||
           (connectionId
@@ -3485,24 +3492,22 @@ export function connectPanePty(
         ) {
           return false
         }
-        if (liveEntry) {
+        if (entry) {
           return (
-            liveEntry.agentType === resumeOwner.agent &&
-            liveEntry.launchToken === resumeOwner.launchToken &&
-            liveEntry.connectionId ===
-              (resumeOwner.authority.kind === 'ssh' ? connectionId : null) &&
-            liveEntry.providerSession?.key === resumeOwner.providerSession.key &&
-            liveEntry.providerSession?.id === resumeOwner.providerSession.id
+            entry.agentType === resumeOwner.agent &&
+            entry.launchToken === resumeOwner.launchToken &&
+            entry.connectionId === (resumeOwner.authority.kind === 'ssh' ? connectionId : null) &&
+            entry.providerSession?.key === resumeOwner.providerSession.key &&
+            entry.providerSession?.id === resumeOwner.providerSession.id
           )
         }
         return true
       }
 
-      // When the provider session can't be resumed, an agent terminal should still
-      // come back as its agent (or the default), not a blank shell (#4557). A plain
-      // shell - no agent ever ran here - stays blank (buildFreshFallback returns null).
+      // Only the existing Board "Ask first" policy may request a fresh start.
+      // Failed exact restoration keeps its evidence instead of substituting an agent.
       const bugFixWorkspacePath = findWorktreeById(state.worktreesByRepo, deps.worktreeId)?.path
-      const buildFreshFallback = (): ColdRestoreAgentResumeStartup | null => {
+      const buildDeferredFreshStartup = (): ColdRestoreAgentResumeStartup | null => {
         const tab = (state.tabsByWorktree[deps.worktreeId] ?? []).find(
           (candidate) => candidate.id === deps.tabId
         )
@@ -3600,13 +3605,13 @@ export function connectPanePty(
 
       const agent = liveEntry ? liveEntry.agentType : sleepingRecord?.agent
       if (!agent || !isResumableTuiAgent(agent)) {
-        return buildFreshFallback()
+        return null
       }
       const providerSession = normalizeAgentProviderSession(
         liveEntry ? liveEntry.providerSession : sleepingRecord?.providerSession
       )
       if (!providerSession) {
-        return buildFreshFallback()
+        return null
       }
       if (!resumeOwner || !ownerMatchesPane(agent, providerSession)) {
         return null
@@ -3636,27 +3641,23 @@ export function connectPanePty(
           ...(launchConfig ? { launchConfig } : {})
         })
       ) {
-        return buildFreshFallback()
+        return buildDeferredFreshStartup()
       }
       const resumePlatform = getColdRestoreAgentResumePlatform()
       const startupPlan = buildAgentResumeStartupPlan({
         agent,
         providerSession,
-        cmdOverrides: state.settings?.agentCmdOverrides ?? {},
-        agentArgs:
-          launchConfig !== undefined
-            ? launchConfig.agentArgs
-            : resolveTuiAgentLaunchArgs(agent, state.settings?.agentDefaultArgs),
-        agentEnv:
-          launchConfig !== undefined
-            ? launchConfig.agentEnv
-            : resolveTuiAgentLaunchEnv(agent, state.settings?.agentDefaultEnv),
+        // Resume the captured launch policy; current defaults may have changed
+        // accounts, permissions or commands while this conversation was asleep.
+        cmdOverrides: {},
+        agentArgs: launchConfig !== undefined ? launchConfig.agentArgs : '',
+        agentEnv: launchConfig !== undefined ? launchConfig.agentEnv : {},
         ...(launchConfig?.agentCommand ? { agentCommand: launchConfig.agentCommand } : {}),
         ...bugFixLaunchOverrides(agent, bugFixWorkspacePath),
         platform: resumePlatform
       })
       if (!startupPlan) {
-        return buildFreshFallback()
+        return null
       }
       const coldRestoreLaunchToken = createBrowserUuid()
       // Why: cold restore means the PTY process is gone but the agent provider

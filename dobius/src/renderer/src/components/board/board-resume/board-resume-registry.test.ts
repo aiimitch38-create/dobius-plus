@@ -73,10 +73,47 @@ describe('resumableBoardEntries', () => {
   it('keeps consoles still on the board whose pane is not already running that session', () => {
     const entries = [entry('a'), entry('b'), entry('c'), entry('d')]
     const result = resumableBoardEntries(entries, new Set(['a', 'b', 'c']), [
-      { tabId: 'b', state: 'working', providerSession: { id: 's-b' } },
-      { tabId: 'c', state: 'done', providerSession: { id: 's-c' } },
-      { tabId: 'a', state: 'idle', providerSession: { id: 'fresh-session' } }
+      {
+        tabId: 'b',
+        worktreeId: 'wt',
+        agent: 'claude',
+        state: 'working',
+        providerSession: { key: 'session_id', id: 's-b' }
+      },
+      {
+        tabId: 'c',
+        worktreeId: 'wt',
+        agent: 'claude',
+        state: 'done',
+        providerSession: { key: 'session_id', id: 's-c' }
+      },
+      {
+        tabId: 'a',
+        worktreeId: 'wt',
+        agent: 'claude',
+        state: 'idle',
+        providerSession: { key: 'session_id', id: 'fresh-session' }
+      }
     ])
-    expect(result.map((e) => e.tabId)).toEqual(['a', 'c'])
+    expect(result.map((e) => e.tabId)).toEqual(['a'])
+  })
+
+  it.each([
+    { worktreeId: 'other-project' },
+    { agent: 'codex' },
+    { providerSession: { key: 'conversation_id' as const, id: 's-a' } }
+  ])('matches the complete provider/thread/project tuple: %o', (mismatch) => {
+    expect(
+      resumableBoardEntries([entry('a')], new Set(['a']), [
+        {
+          tabId: 'a',
+          worktreeId: 'wt',
+          agent: 'claude',
+          state: 'done',
+          providerSession: { key: 'session_id', id: 's-a' },
+          ...mismatch
+        }
+      ])
+    ).toHaveLength(1)
   })
 })

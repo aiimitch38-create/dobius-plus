@@ -190,6 +190,11 @@ export async function resumeSleepingAgentSessionsForWorktree(worktreeId: string)
       state.clearSleepingAgentSession(record.paneKey)
       continue
     }
+    // These records belong to an existing card/pane. Its atomic reattach may
+    // recover a surviving PTY; a startup sweep must never move it to a new tab.
+    if (record.origin === 'quit' || record.origin === 'live') {
+      continue
+    }
     const isPaneOwned = recordPaneIsOwnedByPreservedPane(record, currentState)
     if (isPassiveCompletedHibernationEvidence(record)) {
       // Why: completed-agent hibernation is passive history; activation should

@@ -1044,6 +1044,87 @@ describe('registerPtyHandlers', () => {
   })
 
   it.each([
+    ['idle', false, false, true],
+    ['interrupted', true, false, false],
+    ['idle elsewhere', false, true, false]
+  ] as const)(
+    'reconciles a %s conversation before a resume claim',
+    (_label, interrupted, elsewhere, allowed) => {
+      const owner: AgentResumeOwner = {
+        authority: { kind: 'local' },
+        worktreeId: 'wt-idle',
+        tabId: 'tab-idle',
+        leafId: '11111111-1111-4111-8111-111111111111',
+        paneKey: 'tab-idle:11111111-1111-4111-8111-111111111111',
+        ptyId: 'old-idle-pty',
+        launchToken: 'idle-launch',
+        agent: 'codex',
+        providerSession: { key: 'session_id', id: `idle-${_label}` }
+      }
+      const store = {
+        getWorkspaceSession: () => ({
+          sleepingAgentSessionsByPaneKey: {
+            [owner.paneKey]: {
+              paneKey: owner.paneKey,
+              worktreeId: owner.worktreeId,
+              agent: owner.agent,
+              providerSession: owner.providerSession,
+              resumeOwner: owner,
+              state: 'done',
+              interrupted
+            }
+          },
+          terminalLayoutsByTabId: {
+            [owner.tabId]: { ptyIdsByLeafId: { [owner.leafId]: owner.ptyId } }
+          }
+        })
+      }
+      const status = {
+        paneKey: owner.paneKey,
+        state: 'done' as const,
+        prompt: '',
+        agentType: 'codex',
+        worktreeId: owner.worktreeId,
+        ptyId: owner.ptyId,
+        launchToken: owner.launchToken,
+        connectionId: null,
+        providerSession: owner.providerSession,
+        receivedAt: 1,
+        stateStartedAt: 1,
+        interrupted
+      }
+      getAgentStatusSnapshotMock.mockReturnValue(
+        elsewhere
+          ? [status, { ...status, paneKey: 'other-pane', ptyId: 'surviving-idle-pty' }]
+          : [status]
+      )
+      if (elsewhere) {
+        setPtyOwnership('surviving-idle-pty', null)
+      }
+      try {
+        handlers.clear()
+        registerPtyHandlers(
+          mainWindow as never,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          store as never
+        )
+        const claim = handlers.get('pty:claimAgentResume')!(mainWindowIpcEvent, owner)
+        if (allowed) {
+          expect(claim).toMatchObject({ ok: true })
+        } else {
+          expect(claim).toBeNull()
+        }
+        expect(spawnMock).not.toHaveBeenCalled()
+      } finally {
+        deletePtyOwnership('surviving-idle-pty')
+      }
+    }
+  )
+
+  it.each([
     ['agent type', { agentType: 'claude' }],
     ['PTY identity', { ptyId: 'replacement-pty' }]
   ])('refuses a saved owner when live hook %s disagrees', (_label, mismatch) => {

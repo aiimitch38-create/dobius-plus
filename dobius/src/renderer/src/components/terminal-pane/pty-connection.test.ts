@@ -4420,6 +4420,7 @@ describe('connectPanePty', () => {
     await flushAsyncTicks(6)
 
     expect(mockStoreState.clearAgentLaunchConfig).toHaveBeenCalledWith(paneKey)
+    expect(mockStoreState.clearSleepingAgentSession).toHaveBeenCalledWith(paneKey)
     expect(mockStoreState.dropAgentStatus).not.toHaveBeenCalled()
   })
 
@@ -4898,7 +4899,7 @@ describe('connectPanePty', () => {
       expect(transport.connect).toHaveBeenNthCalledWith(
         2,
         expect.objectContaining({
-          command: "codex '--dangerously-bypass-approvals-and-sandbox' 'resume' 'codex-session-1'",
+          command: "codex 'resume' 'codex-session-1'",
           env: expect.objectContaining({
             DOBIUS_PANE_KEY: paneKey,
             DOBIUS_TAB_ID: 'tab-1',
@@ -4908,9 +4909,7 @@ describe('connectPanePty', () => {
           })
         })
       )
-      expect(transport.sendInput).toHaveBeenCalledWith(
-        "codex '--dangerously-bypass-approvals-and-sandbox' 'resume' 'codex-session-1'\r"
-      )
+      expect(transport.sendInput).toHaveBeenCalledWith("codex 'resume' 'codex-session-1'\r")
     } finally {
       globalThis.setTimeout = originalSetTimeout
     }
@@ -6065,7 +6064,7 @@ describe('connectPanePty', () => {
     expect(transport.connect).toHaveBeenCalledWith(
       expect.objectContaining({
         sessionId: 'lost-pty',
-        command: "codex '--dangerously-bypass-approvals-and-sandbox' 'resume' 'codex-session-1'",
+        command: "codex 'resume' 'codex-session-1'",
         env: expect.objectContaining({
           DOBIUS_PANE_KEY: paneKey,
           DOBIUS_TAB_ID: 'tab-1',
@@ -6165,8 +6164,7 @@ describe('connectPanePty', () => {
     expect(transport.connect).toHaveBeenCalledWith(
       expect.objectContaining({
         sessionId: 'lost-pty',
-        command:
-          "codex '--dangerously-bypass-approvals-and-sandbox' 'resume' 'codex-session-1'\\''s'",
+        command: "codex 'resume' 'codex-session-1'\\''s'",
         env: expect.objectContaining({
           DOBIUS_PANE_KEY: paneKey,
           DOBIUS_TAB_ID: 'tab-1',
@@ -6247,7 +6245,7 @@ describe('connectPanePty', () => {
     expect(transport.connect).toHaveBeenCalledWith(
       expect.objectContaining({
         sessionId: 'lost-pty',
-        command: "codex '--dangerously-bypass-approvals-and-sandbox' 'resume' 'codex-session-1'",
+        command: "codex 'resume' 'codex-session-1'",
         env: expect.objectContaining({
           DOBIUS_PANE_KEY: paneKey,
           DOBIUS_TAB_ID: 'tab-1',
@@ -6261,6 +6259,83 @@ describe('connectPanePty', () => {
     // acknowledgment; retain source evidence until that claimed spawn succeeds.
     expect(mockStoreState.clearSleepingAgentSession).not.toHaveBeenCalledWith(paneKey)
     expect(mockStoreState.sleepingAgentSessionsByPaneKey[paneKey]).toBeDefined()
+  })
+
+  describe.each(['sleep/wake', 'app reopen'] as const)('idle continuity: %s', (phase) => {
+    it.each(['survived', 'lost', 'interrupted'] as const)(
+      '%s PTY keeps its exact conversation policy',
+      async (outcome) => {
+        const { connectPanePty } = await import('./pty-connection')
+        const paneKey = makePaneKey('tab-1', LEAF_1)
+        const providerSession = { key: 'session_id' as const, id: 'idle-exact-thread' }
+        const launchConfig = { agentArgs: '--model gpt-5', agentEnv: { CODEX_PROFILE: 'original' } }
+        const record = {
+          paneKey,
+          tabId: 'tab-1',
+          worktreeId: 'wt-1',
+          agent: 'codex',
+          providerSession,
+          prompt: 'NEVER SUBMIT THIS TASK AGAIN',
+          state: 'done',
+          capturedAt: 1,
+          updatedAt: 1,
+          launchConfig,
+          interrupted: outcome === 'interrupted',
+          origin: 'live'
+        }
+        mockStoreState = {
+          ...mockStoreState,
+          tabsByWorktree: { 'wt-1': [{ id: 'tab-1', ptyId: 'lost-pty' }] },
+          settings: {
+            ...mockStoreState.settings,
+            agentCmdOverrides: { codex: 'wrong-command' },
+            agentDefaultArgs: { codex: '--dangerously-bypass-approvals-and-sandbox' },
+            agentDefaultEnv: { codex: { CODEX_PROFILE: 'wrong-profile' } }
+          },
+          agentStatusByPaneKey:
+            phase === 'app reopen'
+              ? {}
+              : {
+                  [paneKey]: {
+                    ...record,
+                    agentType: 'codex',
+                    stateStartedAt: 1,
+                    stateHistory: []
+                  }
+                },
+          sleepingAgentSessionsByPaneKey: { [paneKey]: record }
+        } as StoreState
+        bindSleepingResumeOwnerForTest(paneKey, providerSession)
+        const transport = createMockTransport('fresh-pty')
+        transport.connect.mockImplementation(async ({ sessionId }: { sessionId?: string }) =>
+          outcome === 'survived'
+            ? { id: sessionId, snapshot: 'live-idle-screen' }
+            : { id: 'fresh-pty', coldRestore: { scrollback: 'idle-screen', cwd: '/tmp/wt-1' } }
+        )
+        transportFactoryQueue.push(transport)
+        const pane = createPane(1)
+        const deps = createDeps({
+          restoredLeafId: LEAF_1,
+          restoredPtyIdByLeafId: { [LEAF_1]: 'lost-pty' }
+        })
+        connectPanePty(pane as never, createManager(1) as never, deps as never)
+        await flushAsyncTicks(20)
+        await new Promise((resolve) => setTimeout(resolve, 70))
+        expect(transport.connect).toHaveBeenCalledTimes(1)
+        const options = transport.connect.mock.calls[0]?.[0]
+        expect(options?.sessionId).toBe('lost-pty')
+        if (outcome === 'interrupted') {
+          expect(options?.command).toBeUndefined()
+        } else {
+          expect(options?.command).toBe("codex '--model' 'gpt-5' 'resume' 'idle-exact-thread'")
+          expect(options?.env?.CODEX_PROFILE).toBe('original')
+        }
+        // Reattach/fallback is atomic at the daemon. No shell input or old task is replayed.
+        expect(transport.sendInput).not.toHaveBeenCalled()
+        expect(JSON.stringify(options)).not.toContain(record.prompt)
+        expect(mockStoreState.clearSleepingAgentSession).not.toHaveBeenCalled()
+      }
+    )
   })
 
   // Automatic recovery requires an exact persisted owner; tab metadata alone
@@ -6307,6 +6382,67 @@ describe('connectPanePty', () => {
     await new Promise((resolve) => setTimeout(resolve, 70))
     return deps
   }
+
+  it.each(['project', 'card tab', 'provider', 'authority', 'newer idle thread', 'unsupported key'])(
+    'keeps recovery evidence without launching on %s mismatch',
+    async (mismatch) => {
+      const paneKey = makePaneKey('tab-1', LEAF_1)
+      const providerSession = { key: 'session_id' as const, id: 'exact-owner-thread' }
+      const record = {
+        paneKey,
+        tabId: 'tab-1',
+        worktreeId: 'wt-1',
+        agent: 'codex',
+        providerSession,
+        prompt: 'never replay',
+        state: 'done',
+        capturedAt: 1,
+        updatedAt: 1,
+        origin: 'live'
+      }
+      mockStoreState = {
+        ...mockStoreState,
+        tabsByWorktree: { 'wt-1': [{ id: 'tab-1', ptyId: 'lost-pty' }] },
+        agentStatusByPaneKey: {},
+        sleepingAgentSessionsByPaneKey: { [paneKey]: record }
+      } as StoreState
+      const owner = bindSleepingResumeOwnerForTest(paneKey, providerSession)
+      if (mismatch === 'project') {
+        record.worktreeId = 'other-project'
+      }
+      if (mismatch === 'card tab') {
+        record.tabId = 'other-console-tab'
+      }
+      if (mismatch === 'provider') {
+        record.agent = 'claude'
+      }
+      if (mismatch === 'authority') {
+        owner.authority = { kind: 'ssh', connectionId: 'other-host' }
+      }
+      if (mismatch === 'newer idle thread') {
+        mockStoreState.agentStatusByPaneKey[paneKey] = {
+          ...record,
+          agentType: 'codex',
+          launchToken: owner.launchToken,
+          ptyId: owner.ptyId,
+          connectionId: null,
+          providerSession: { key: 'session_id', id: 'newer-thread' },
+          stateHistory: [],
+          stateStartedAt: 1
+        }
+      }
+      if (mismatch === 'unsupported key') {
+        const unsupported = { key: 'conversation_id' as const, id: providerSession.id }
+        Object.assign(record, { providerSession: unsupported })
+        owner.providerSession = unsupported
+      }
+      const transport = createMockTransport('fresh-pty')
+      await mountColdRestore(transport)
+      expect(findReattachConnect(transport)?.command).toBeUndefined()
+      expect(transport.sendInput).not.toHaveBeenCalled()
+      expect(mockStoreState.clearSleepingAgentSession).not.toHaveBeenCalled()
+    }
+  )
 
   it('refuses automatic fresh launch when the provider session identity is absent', async () => {
     const transport = createMockTransport('fresh-pty')
@@ -6807,11 +6943,7 @@ describe('connectPanePty', () => {
         }
       }
     } as StoreState
-    bindSleepingResumeOwnerForTest(
-      paneKey,
-      { key: 'session_id', id: 'claude-session-1' },
-      'claude'
-    )
+    bindSleepingResumeOwnerForTest(paneKey, { key: 'session_id', id: 'claude-session-1' }, 'claude')
 
     const pane = createPane(1)
     const manager = createManager(1)
@@ -12200,11 +12332,11 @@ describe('connectPanePty', () => {
     expect(transport.connect).toHaveBeenCalledTimes(1)
     expect(transport.connect).toHaveBeenCalledWith(
       expect.objectContaining({
-        command: "codex '--dangerously-bypass-approvals-and-sandbox' 'resume' 'codex-session-1'",
+        command: "codex 'resume' 'codex-session-1'",
         launchAgent: 'codex',
         launchConfig: {
-          agentCommand: "codex '--dangerously-bypass-approvals-and-sandbox'",
-          agentArgs: '--dangerously-bypass-approvals-and-sandbox',
+          agentCommand: 'codex',
+          agentArgs: '',
           agentEnv: {}
         },
         launchToken: expect.stringMatching(new RegExp(`^${UUID_RE}$`)),
@@ -15667,7 +15799,7 @@ describe('connectPanePty', () => {
     it('requeues when the spawn was issued but torn down before a PTY resolved', async () => {
       const { connectPanePty } = await import('./pty-connection')
       const transport = createMockTransport('pty-late')
-      const spawnResolvers: Array<(value: string | null) => void> = []
+      const spawnResolvers: ((value: string | null) => void)[] = []
       transport.connect.mockImplementation(
         () => new Promise<string | null>((resolve) => spawnResolvers.push(resolve))
       )
