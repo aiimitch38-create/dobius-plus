@@ -338,7 +338,7 @@ export function recordSystemErrors({ projectsRoot, errors, now = Date.now() }) {
       const escalation = strikesNow >= 3 || event.high_risk ? ' escalate' : ''
       appendFileSync(
         incidentPath,
-        `- ${  event.detected_at  } [${  event.service  }] ${  event.project  }: ${  event.summary 
+        `- ${  event.detected_at  } [${  event.service  }] ${  event.project  }: ${  event.summary
           } (strike ${  strikesNow  }/3${  event.auto_recovered ? ', auto-recovered' : ''  }${escalation  })\n`,
         'utf8'
       )

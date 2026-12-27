@@ -143,7 +143,7 @@ describe('BoardHome studio host', () => {
   it('closing the studio returns to Home', () => {
     renderHome()
     act(() => storeMock.store!.getState().setBoardStudio('settings'))
-    const close = container.querySelector('button')
+    const close = container.querySelector('[data-studio-host] button')
     expect(close?.textContent).toBe('close-studio')
     act(() => close!.click())
     expect(storeMock.store!.getState().boardStudio).toBeNull()

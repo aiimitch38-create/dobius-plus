@@ -1,4 +1,4 @@
-import { watch, readFileSync, existsSync, type FSWatcher } from 'node:fs'
+import { watch, readFileSync, existsSync, mkdirSync, type FSWatcher } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { BrowserWindow, ipcMain } from 'electron'
@@ -17,6 +17,7 @@ let watcher: FSWatcher | null = null
 let broadcastTimer: NodeJS.Timeout | null = null
 
 export function readFleetPulse(): FleetPulseSnapshot | null {
+  startWatchingPulse()
   try {
     const raw = readFileSync(PULSE_PATH, 'utf8')
     return parseFleetPulseSnapshot(JSON.parse(raw))
@@ -39,10 +40,13 @@ function broadcastPulse(): void {
 }
 
 function startWatchingPulse(): void {
-  if (watcher || !existsSync(LIVE_DIRECTORY)) {
+  if (watcher) {
     return
   }
   try {
+    // The pulse producer may not have run yet; create its watched directory so
+    // the first atomic write is observed without requiring an app restart.
+    mkdirSync(LIVE_DIRECTORY, { recursive: true })
     watcher = watch(LIVE_DIRECTORY, (_event, filename) => {
       if (filename && filename.toString() !== PULSE_FILE) {
         return
@@ -65,5 +69,4 @@ function startWatchingPulse(): void {
 
 export function registerFleetPulseHandlers(): void {
   ipcMain.handle('fleet-pulse:get', (): FleetPulseSnapshot | null => readFleetPulse())
-  startWatchingPulse()
 }
