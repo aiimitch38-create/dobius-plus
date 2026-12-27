@@ -40,7 +40,7 @@ decisions.
 
 ### F-02 — Medium: opaque file origins are trusted for local relay history reads
 
-The relay binds to loopback by default (`src/main/communications/relay/relay-types.ts:69-70`;
+The relay binds to loopback by default (`src/main/communications/relay/relay-types.ts:52-53`;
 `src/main/communications/relay/relay-server.ts:405-407`). It allows wildcard
 CORS on responses (`src/main/communications/relay/relay-server.ts:117-132`)
 and permits `/query` for absent Origin, `null`, literal `file://`, and every
@@ -121,7 +121,7 @@ before adopting an existing token.
   (`src/main/runtime/runtime-rpc.ts:1131-1145`,
   `src/main/runtime/mobile-rpc-grants.ts:13-35`).
 - **Other listeners:** the Communications relay is loopback by default
-  (`src/main/communications/relay/relay-types.ts:69-70`); Dobius CLI is
+  (`src/main/communications/relay/relay-types.ts:52-53`); Dobius CLI is
   `127.0.0.1:8421` (`src/main/dobius-cli/dispatch-server.ts:13-15`); the
   voice-conductor listener binds `127.0.0.1:8422`
   (`src/main/voice-conductor/cli-install.ts:21-30`,
