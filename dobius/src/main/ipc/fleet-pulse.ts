@@ -1,4 +1,4 @@
-import { watch, readFileSync, existsSync, mkdirSync, type FSWatcher } from 'node:fs'
+import { watch, readFileSync, mkdirSync, type FSWatcher } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { BrowserWindow, ipcMain } from 'electron'

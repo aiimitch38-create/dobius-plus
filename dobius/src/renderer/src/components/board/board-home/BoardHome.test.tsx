@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, Suspense } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import type { StoreApi } from 'zustand'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BoardStudioId } from '../board-studios/board-studio-ids'
 
@@ -23,7 +24,7 @@ vi.mock('@/components/dictation/VoiceOrb', () => ({
   }
 }))
 vi.mock('@/components/dictation/voice-orb-live-level', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/components/dictation/voice-orb-live-level')>()),
+  ...(await importOriginal()),
   voiceOrbLevelSource: { current: () => 0 }
 }))
 vi.mock('@/components/confirmation-dialog', () => ({
@@ -54,7 +55,7 @@ vi.mock('../board-studios/BoardStudioHost', () => ({
     ) : null
 }))
 
-const storeMock = vi.hoisted(() => ({ store: null as null | import('zustand').StoreApi<any> }))
+const storeMock = vi.hoisted(() => ({ store: null as null | StoreApi<Record<string, unknown>> }))
 vi.mock('@/store', async () => {
   const { create } = await import('zustand')
   const useAppStore = create<Record<string, unknown>>((set) => ({

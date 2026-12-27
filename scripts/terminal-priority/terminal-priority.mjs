@@ -17,7 +17,9 @@ for (const key of [
   "DOBIUS_ENVIRONMENT",
   "DOBIUS_TERMINAL_HANDLE",
 ])
-  delete env[key];
+  {
+    delete env[key];
+  }
 const cli = process.env.DOBIUS_PRIORITY_CLI || "/usr/local/bin/dobius";
 
 async function command(file, args) {
@@ -32,8 +34,9 @@ export async function snapshot(run = command) {
     readOptionalListeners(run),
   ]);
   const response = JSON.parse(listed);
-  if (!response.ok || !Array.isArray(response.result?.terminals))
+  if (!response.ok || !Array.isArray(response.result?.terminals)) {
     throw new Error("terminal discovery unavailable");
+  }
   const appPids = executableNames.split("\n").flatMap((line) => {
     const match = line.match(/^\s*(\d+)\s+(.+)$/);
     return match && match[2].endsWith("/Dobius+.app/Contents/MacOS/Dobius+")
@@ -51,7 +54,9 @@ export async function snapshot(run = command) {
 }
 
 async function main() {
-  if (process.platform !== "darwin") throw new Error("terminal priority requires macOS taskpolicy");
+  if (process.platform !== "darwin") {
+    throw new Error("terminal priority requires macOS taskpolicy");
+  }
   const directory =
     process.env.DOBIUS_PRIORITY_STATE_DIR ||
     join(homedir(), "Library", "Application Support", "dobius-priority");
@@ -67,12 +72,16 @@ async function main() {
     Array.isArray(saved) ? saved.filter((entry) => typeof entry === "string") : [],
   );
   const dryRun = process.argv.includes("--dry-run");
+  const runOnce = process.argv.includes("--once");
   const supervisor = new TerminalPriority({
     snapshot,
     applied,
     apply: async (flag, pid) => {
-      if (dryRun) console.log(`[terminal-priority] dry run ${flag} PID ${pid}`);
-      else await command("/usr/sbin/taskpolicy", [flag, "-p", String(pid)]);
+      if (dryRun) {
+        console.log(`[terminal-priority] dry run ${flag} PID ${pid}`);
+      } else {
+        await command("/usr/sbin/taskpolicy", [flag, "-p", String(pid)]);
+      }
     },
   });
   do {
@@ -85,11 +94,17 @@ async function main() {
     } catch {
       // Command output can include terminal contents or environment secrets. Never print it.
       console.error("[terminal-priority] discovery/apply failed; no guessed priority changes");
-      if (process.argv.includes("--once")) process.exitCode = 1;
+      if (runOnce) {
+        process.exitCode = 1;
+      }
     }
-    if (process.argv.includes("--once")) break;
+    if (runOnce) {
+      break;
+    }
     await new Promise((resolve) => setTimeout(resolve, 12000));
-  } while (true);
+  } while (!runOnce);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await main();
+}

@@ -401,7 +401,7 @@ function readProcessWorkers() {
       }
       const cwd = cwdForPid(pid)
       workers.push({
-        handle: 'pid:' + pid,
+        handle: `pid:${pid}`,
         title: isCodex ? 'Codex' : 'Claude',
         name: isCodex ? 'Codex' : 'Claude',
         worktreePath: cwd,

@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import { useWorktreesForRepo } from '@/store/selectors'
 import type { BoardCardOf, BoardState } from '@/store/slices/board'
+import type { FleetPulseSnapshot } from '../../../../../shared/fleet-pulse'
 import { useDetectedAgents } from '@/hooks/useDetectedAgents'
 import { getAgentLabel } from '@/lib/agent-catalog'
 import { filterEnabledTuiAgents } from '../../../../../shared/tui-agent-selection'
@@ -24,7 +25,7 @@ export type BoardRouteData = {
   projects: BoardProjectOption[]
   workspaces: BoardWorkspaceTab[]
   live: number
-  fleetPulse: import('../../../../../shared/fleet-pulse').FleetPulseSnapshot | null
+  fleetPulse: FleetPulseSnapshot | null
   needsYou: number
   agents: BoardAgentOption[]
   usage: BoardUsageSummary | null

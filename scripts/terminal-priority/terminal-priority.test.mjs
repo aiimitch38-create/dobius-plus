@@ -40,8 +40,12 @@ for (const [name, error] of Object.entries({
 
 test("snapshot completes without Metro while priority changes remain fail-closed", async () => {
   const result = await snapshot(async (file, args) => {
-    if (file.endsWith("dobius")) return JSON.stringify({ ok: true, result: { terminals: [] } });
-    if (file.endsWith("lsof")) throw noMatch;
+    if (file.endsWith("dobius")) {
+      return JSON.stringify({ ok: true, result: { terminals: [] } });
+    }
+    if (file.endsWith("lsof")) {
+      throw noMatch;
+    }
     return args.includes("pid=,comm=")
       ? "123 /Applications/Dobius+.app/Contents/MacOS/Dobius+\n"
       : "";
@@ -56,7 +60,9 @@ test("snapshot completes without Metro while priority changes remain fail-closed
 test("snapshot still fails if terminal discovery fails", async () => {
   await assert.rejects(
     snapshot(async (file) => {
-      if (file.endsWith("dobius")) return JSON.stringify({ ok: false });
+      if (file.endsWith("dobius")) {
+        return JSON.stringify({ ok: false });
+      }
       return "";
     }),
     /terminal discovery unavailable/,
