@@ -17,6 +17,10 @@ Added `dobius/vitest.config.ts` as a root re-export of the repository test
 configuration. This lets the exact requested direct command resolve the
 existing `@/` alias. Fix commit: `79473f94`.
 
+The source cross-check also corrected two stale Iris report citations for the
+relay's default loopback host from `relay-types.ts:69-70` to `:52-53`
+(`a3af74cf`). The checks below were rerun after that correction.
+
 Post-commit checks:
 
 - PASS — `pnpm --dir dobius tc:web`; exit 0. pnpm emitted the engine warning:
