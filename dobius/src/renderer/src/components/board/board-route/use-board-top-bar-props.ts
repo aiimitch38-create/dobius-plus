@@ -20,7 +20,7 @@ export function useBoardTopBarProps(
   data: BoardRouteData,
   openStudio: (studio: BoardStudioId) => void
 ): { props: BoardTopBarProps; projectName: string; onOpenGitHub: () => void } {
-  const { repoId, worktreeId, projects, workspaces, live, needsYou, usage } = data
+  const { repoId, worktreeId, projects, workspaces, live, fleetPulse, needsYou, usage } = data
   const repo = useAppStore((s) => s.repos.find((r) => r.id === repoId))
   const projectName = repo?.displayName ?? translate('board.topBar.noProject', 'No project')
   const jumpToAttention = useBoardAttentionJump(worktreeId)
@@ -99,6 +99,7 @@ export function useBoardTopBarProps(
       onCreateWorkspace: (name, description) => createBoardRoom(repoId, name, description),
       onBackToHome: () => useAppStore.getState().setActiveView('home'),
       liveCount: live,
+      fleetPulse,
       needsYouCount: needsYou,
       usage,
       // `||`, not `??`: an empty git username must still show an initial.
@@ -118,6 +119,7 @@ export function useBoardTopBarProps(
       jumpToAttention,
       onResetBoard,
       live,
+      fleetPulse,
       needsYou,
       openStudio,
       projects,

@@ -33,6 +33,11 @@ export type GitWorktreeExecOptions = {
   signal?: AbortSignal
 }
 
+export type ListWorktreesOptions = GitWorktreeExecOptions & {
+  // Why: discovery must distinguish failed observations from genuine empty lists.
+  throwOnError?: boolean
+}
+
 export type AddWorktreeOptions = GitWorktreeExecOptions & {
   checkoutExistingBranch?: boolean
   suggestLocalBaseRefUpdate?: boolean
@@ -639,13 +644,14 @@ function bumpWorktreeScanGeneration(repoPath: string): void {
  */
 export function listWorktrees(
   repoPath: string,
-  options: GitWorktreeExecOptions = {}
+  options: ListWorktreesOptions = {}
 ): Promise<GitWorktreeInfo[]> {
   if (options.signal) {
     return listWorktreesUnshared(repoPath, options)
   }
   const generation = worktreeScanGenerations.get(repoPath) ?? 0
-  const key = `${repoPath}\0${options.wslDistro ?? ''}\0${generation}`
+  const failureMode = options.throwOnError ? 'throw' : 'empty'
+  const key = `${repoPath}\0${options.wslDistro ?? ''}\0${generation}\0${failureMode}`
   const inFlight = inFlightWorktreeScans.get(key)
   if (inFlight) {
     return inFlight
@@ -661,7 +667,7 @@ export function listWorktrees(
 
 async function listWorktreesUnshared(
   repoPath: string,
-  options: GitWorktreeExecOptions = {}
+  options: ListWorktreesOptions = {}
 ): Promise<GitWorktreeInfo[]> {
   try {
     const worktrees = await readTranslatedWorktreeGraph(repoPath, options)
@@ -673,17 +679,26 @@ async function listWorktreesUnshared(
       } catch (statErr) {
         if (getErrorCode(statErr) === 'ENOENT') {
           console.warn(`[git/worktree] repo path missing; skipping worktree list: ${repoPath}`)
+          if (options.throwOnError) {
+            throw err
+          }
           return []
         }
       }
     }
     if (isNotGitRepositoryError(err)) {
+      if (options.throwOnError) {
+        throw err
+      }
       return []
     }
     // Why: a silent catch turns git compatibility or repo-state failures into
     // opaque downstream errors like "Worktree created but not found in listing".
     // Surface the cause so future regressions show up immediately.
     console.warn(`[git/worktree] listWorktrees failed for ${repoPath}:`, err)
+    if (options.throwOnError) {
+      throw err
+    }
     return []
   }
 }

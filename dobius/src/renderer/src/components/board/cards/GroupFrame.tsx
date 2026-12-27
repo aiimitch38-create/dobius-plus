@@ -1,4 +1,3 @@
-import { useRef } from 'react'
 import type { BoardCard, BoardGroup } from '@/store/slices/board'
 import { boundsOf, screenDeltaToWorld } from './card-geometry'
 import { swatchEdge, swatchFill } from './card-swatch'
@@ -6,6 +5,7 @@ import { shouldStartCardDrag } from './card-drag-target'
 import { GroupFrameMenu } from '../board-groups/GroupFrameMenu'
 import { groupTabOffset, groupTabZ } from '../board-groups/group-tab-placement'
 import { BOARD_CHROME_INSETS } from '../board-canvas/board-reveal'
+import { useBoardPointerGesture } from '../board-canvas/use-board-pointer-gesture'
 
 const GROUP_PADDING = 24
 /** Matches the old `left-4` offset inside the frame. */
@@ -35,7 +35,7 @@ export function GroupFrame({
   worktreeId,
   onDragBy
 }: GroupFrameProps): React.JSX.Element | null {
-  const last = useRef<{ id: number; x: number; y: number } | null>(null)
+  const last = useBoardPointerGesture<{ pointerId: number; x: number; y: number }>()
   const members = new Set(group.cardIds)
   const memberCards = cards.filter((c) => members.has(c.id))
   const bounds = boundsOf(memberCards, GROUP_PADDING)
@@ -84,19 +84,17 @@ export function GroupFrame({
           }
           e.stopPropagation()
           e.currentTarget.setPointerCapture(e.pointerId)
-          last.current = { id: e.pointerId, x: e.clientX, y: e.clientY }
+          last.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
         }}
         onPointerMove={(e) => {
           const l = last.current
-          if (!l || l.id !== e.pointerId) {
+          if (!l || l.pointerId !== e.pointerId) {
             return
           }
           const { dx, dy } = screenDeltaToWorld(e.clientX - l.x, e.clientY - l.y, zoom)
-          last.current = { id: l.id, x: e.clientX, y: e.clientY }
+          last.current = { pointerId: l.pointerId, x: e.clientX, y: e.clientY }
           onDragBy(dx, dy)
         }}
-        onPointerUp={() => (last.current = null)}
-        onPointerCancel={() => (last.current = null)}
       >
         {group.name}
         {worktreeId && <GroupFrameMenu worktreeId={worktreeId} group={group} />}

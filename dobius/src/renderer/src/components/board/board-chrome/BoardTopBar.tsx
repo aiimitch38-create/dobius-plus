@@ -17,6 +17,7 @@ import {
 import { SidebarFeedbackDialog } from '@/components/sidebar/SidebarFeedbackDialog'
 import WorktreeContextMenu from '@/components/sidebar/WorktreeContextMenu'
 import { translate } from '@/i18n/i18n'
+import { fleetPulseTooltip, type FleetPulseSnapshot } from '../../../../../shared/fleet-pulse'
 import { cn } from '@/lib/utils'
 import { useWorktreeMap } from '@/store/selectors'
 import { groupByWorkspacePurpose } from '../../../../../shared/workspace-purpose'
@@ -52,6 +53,7 @@ export type BoardTopBarProps = {
   /** "Back to home": the Board-look Home screen. */
   onBackToHome: () => void
   liveCount: number
+  fleetPulse?: FleetPulseSnapshot | null
   needsYouCount: number
   /** Most-used provider rate-limit window; hidden when no provider reports usage. */
   usage: BoardUsagePill | null
@@ -80,6 +82,7 @@ export function BoardTopBar({
   onCreateWorkspace,
   onBackToHome,
   liveCount,
+  fleetPulse,
   needsYouCount,
   usage,
   avatarLabel,
@@ -284,13 +287,32 @@ export function BoardTopBar({
           </button>
         ) : null}
         <div
+          title={fleetPulseTooltip(fleetPulse ?? null)}
           className={cn(
             BOARD_FLOATING_PANEL_CLASS,
             'flex h-6 items-center gap-1.5 rounded-full bg-[var(--board-status-pill)] px-2.5 text-[12px] font-medium tabular-nums'
           )}
         >
-          <span className="size-1.5 rounded-full bg-[var(--board-live)]" aria-hidden />
+          <span
+            className={cn(
+              'size-1.5 rounded-full',
+              fleetPulse?.admission?.status === 'red'
+                ? 'bg-[var(--board-accent)]'
+                : fleetPulse?.admission?.status === 'yellow'
+                  ? 'bg-amber-400'
+                  : 'bg-[var(--board-live)]'
+            )}
+            aria-hidden
+          />
           {translate('board.topBar.live', '{{count}} live', { count: liveCount })}
+          {(fleetPulse?.summary.system_error_count ?? 0) > 0 ? (
+            <span className="rounded-full bg-[var(--board-accent-tint)] px-1.5 text-[11px]">
+              {fleetPulse?.summary.system_error_count} err
+            </span>
+          ) : null}
+          {fleetPulse?.admission ? (
+            <span className="text-[11px] opacity-80">{fleetPulse.admission.status}</span>
+          ) : null}
         </div>
         {usage ? (
           <BoardUsagePanel

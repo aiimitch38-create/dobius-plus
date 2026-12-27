@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import { useWorktreesForRepo } from '@/store/selectors'
 import type { BoardCardOf, BoardState } from '@/store/slices/board'
+import type { FleetPulseSnapshot } from '../../../../../shared/fleet-pulse'
 import { useDetectedAgents } from '@/hooks/useDetectedAgents'
 import { getAgentLabel } from '@/lib/agent-catalog'
 import { filterEnabledTuiAgents } from '../../../../../shared/tui-agent-selection'
@@ -10,6 +11,7 @@ import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../../shared/agent-status-
 import type { BoardAgentOption } from '../board-chrome/BoardAgentPicker'
 import type { BoardProjectOption, BoardWorkspaceTab } from '../board-chrome/BoardTopBar'
 import { boardConsoleActivity } from './board-console-activity'
+import { useFleetLiveCount } from './use-fleet-live-count'
 import { boardShapeSelector, consoleCountsByWorktree } from './board-shape'
 import { boardUsageSummary, type BoardUsageSummary } from './board-usage-summary'
 import { boardRoomTabs, boardWorkspaceTabs, localRooms } from './board-workspace-tabs'
@@ -23,6 +25,7 @@ export type BoardRouteData = {
   projects: BoardProjectOption[]
   workspaces: BoardWorkspaceTab[]
   live: number
+  fleetPulse: FleetPulseSnapshot | null
   needsYou: number
   agents: BoardAgentOption[]
   usage: BoardUsageSummary | null
@@ -92,7 +95,7 @@ export function useBoardRouteData(): BoardRouteData {
   )
 
   // Computed per render (cheap): subscribing to statusEpoch re-renders as entries go stale.
-  const { live, needsYou } = boardConsoleActivity(
+  const { live: canvasLive, needsYou } = boardConsoleActivity(
     consoles.map((c) => c.tabId),
     {
       agentStatusByPaneKey,
@@ -101,6 +104,7 @@ export function useBoardRouteData(): BoardRouteData {
       staleAfterMs: AGENT_STATUS_STALE_AFTER_MS
     }
   )
+  const { live, pulse: fleetPulse } = useFleetLiveCount(canvasLive, agentStatusByPaneKey, AGENT_STATUS_STALE_AFTER_MS)
 
   const agents = useMemo(() => {
     const enabled = filterEnabledTuiAgents(detectedIds ?? [], disabledAgents)
@@ -123,6 +127,7 @@ export function useBoardRouteData(): BoardRouteData {
     projects,
     workspaces,
     live,
+    fleetPulse,
     needsYou,
     agents,
     usage
