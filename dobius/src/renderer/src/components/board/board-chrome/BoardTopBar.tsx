@@ -68,6 +68,8 @@ export type BoardTopBarProps = {
 
 // Measured (LAYOUT-MAP state A): pills 30px, round controls 32px, 9–10px gaps.
 const ROUND_CLASS = 'size-8'
+export const BOARD_TOP_BAR_ACTIONS_RIGHT_INSET =
+  'calc(18px + var(--window-controls-width, 0px))'
 
 export function BoardTopBar({
   projects,
@@ -268,7 +270,12 @@ export function BoardTopBar({
         </div>
       </div>
 
-      <div className="pointer-events-auto absolute top-[17px] right-[18px] flex items-center gap-[9px]">
+      <div
+        data-board-topbar-actions=""
+        data-board-topbar-right-inset={BOARD_TOP_BAR_ACTIONS_RIGHT_INSET}
+        className="pointer-events-auto absolute top-[17px] right-[18px] flex items-center gap-[9px]"
+        style={{ right: BOARD_TOP_BAR_ACTIONS_RIGHT_INSET }}
+      >
         {needsYouCount > 0 ? (
           <button
             type="button"
