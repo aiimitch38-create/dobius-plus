@@ -26,6 +26,7 @@ import { homeGreetingName, pickHomeGreeting } from './home-greeting'
 import { moveHomeSelection, reconcileHomeSelection, resolveHomeKey } from './home-keyboard'
 import { openWorkspaceOnBoard, type HomePresetChoice } from './home-open'
 import { buildHomeRepoRows, homeAgentSummary, type HomeRepoRow } from './home-repo-rows'
+import { useFleetLiveCount } from '../board-route/use-fleet-live-count'
 import { HomeLauncherBar } from './HomeLauncherBar'
 import { HomeRepoList, type HomeRepoRowActions } from './HomeRepoList'
 import { HomeTopPills, homeStatusText } from './HomeTopPills'
@@ -119,12 +120,21 @@ export default function BoardHome(): React.JSX.Element {
   const acknowledgedAgentsByPaneKey = useAppStore((s) => s.acknowledgedAgentsByPaneKey)
   // Why: re-derive freshness whenever the status feed ticks.
   useAppStore((s) => s.agentStatusEpoch)
-  const summary = homeAgentSummary(tabsByWorktree, {
+  const currentSummary = homeAgentSummary(tabsByWorktree, {
     agentStatusByPaneKey,
     acknowledgedAgentsByPaneKey,
     now: Date.now(),
     staleAfterMs: AGENT_STATUS_STALE_AFTER_MS
   })
+  const { live: fleetWorking } = useFleetLiveCount(
+    currentSummary.working,
+    agentStatusByPaneKey,
+    AGENT_STATUS_STALE_AFTER_MS
+  )
+  const summary = {
+    ...currentSummary,
+    working: fleetWorking
+  }
 
   // Why: page actions (Settings, Automations, Tasks, Skills, Mobile) open as
   // studios here too, so the retired Classic pages never show over Home. The

@@ -1,0 +1,83 @@
+{
+  "cli": {
+    "ok": true,
+    "terminals": [
+      {
+        "handle": "janus-codex-1",
+        "title": "Codex",
+        "worktreePath": "/workspace/Janus",
+        "branch": "feature/agent-work",
+        "connected": true,
+        "lastOutputAt": "2026-12-26T11:57:00.000Z",
+        "preview": "Working through the task"
+      },
+      {
+        "handle": "plutus-shell-1",
+        "title": "Terminal",
+        "worktreePath": "/workspace/Plutus",
+        "branch": "feature/finished-work",
+        "connected": true,
+        "lastOutputAt": "2026-12-26T11:59:30.000Z",
+        "preview": "$"
+      },
+      {
+        "handle": "verlo-claude-1",
+        "title": "Claude Code",
+        "worktreePath": "/workspace/Verlo",
+        "connected": true,
+        "lastOutputAt": "2026-12-26T10:00:00.000Z",
+        "preview": "Reviewing the changes"
+      }
+    ]
+  },
+  "repos": [
+    {
+      "name": "Janus",
+      "path": "/workspace/Janus",
+      "worktreePath": "/workspace/Janus",
+      "branch": "feature/agent-work",
+      "dirty": false,
+      "remotes": "origin https://github.com/example/janus.git (fetch)"
+    },
+    {
+      "name": "Plutus",
+      "path": "/workspace/Plutus",
+      "worktreePath": "/workspace/Plutus",
+      "branch": "feature/finished-work",
+      "dirty": true,
+      "remotes": "origin https://github.com/example/plutus.git (fetch)"
+    },
+    {
+      "name": "Verlo",
+      "path": "/workspace/Verlo",
+      "worktreePath": "/workspace/Verlo",
+      "branch": "feature/review",
+      "dirty": false,
+      "remotes": "origin https://github.com/example/verlo.git (fetch)"
+    }
+  ],
+  "statuses": [
+    {
+      "id": "plutus-worker",
+      "project": "Plutus",
+      "status": "blocked",
+      "currentTask": "Waiting on a local decision",
+      "worktreePath": "/workspace/Plutus",
+      "updatedAt": 1798290000000,
+      "needsCarson": true,
+      "carsonAsk": "Choose the next client rollout",
+      "carsonUrgency": "batch"
+    },
+    {
+      "id": "stale-worker",
+      "project": "Janus",
+      "status": "working",
+      "currentTask": "Old work item",
+      "worktreePath": "/workspace/Janus",
+      "updatedAt": 1798200000000,
+      "needsCarson": false,
+      "carsonAsk": null,
+      "carsonUrgency": null
+    }
+  ]
+}

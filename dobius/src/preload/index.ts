@@ -28,6 +28,7 @@ import { glApi } from './gitlab'
 import { subscribeDataCatalogPreviewInvalidated } from './data-catalog-preview-events'
 import type { AppIdentity } from '../shared/app-identity'
 import type { DataCatalogPreviewInvalidatedEvent } from '../shared/data-catalog-preview-schema'
+import type { FleetPulseSnapshot } from '../shared/fleet-pulse'
 import type { AsanaConfig, AsanaRequeueResult, AsanaTasksSnapshot } from '../shared/asana'
 import type {
   AgentRun,
@@ -569,6 +570,18 @@ const api = {
       ipcRenderer.invoke('app:pickFloatingMarkdownDocument'),
     pickFloatingWorkspaceDirectory: (): Promise<string | null> =>
       ipcRenderer.invoke('app:pickFloatingWorkspaceDirectory')
+  },
+
+  fleetPulse: {
+    get: (): Promise<FleetPulseSnapshot | null> => ipcRenderer.invoke('fleet-pulse:get'),
+    onUpdated: (callback: (snapshot: FleetPulseSnapshot | null) => void): (() => void) => {
+      const listener = (
+        _event: Electron.IpcRendererEvent,
+        snapshot: FleetPulseSnapshot | null
+      ): void => callback(snapshot)
+      ipcRenderer.on('fleet-pulse:updated', listener)
+      return () => ipcRenderer.removeListener('fleet-pulse:updated', listener)
+    }
   },
 
   window: {

@@ -17,6 +17,7 @@ import type {
   RuntimeBoardSpawnConsoleEvent
 } from '../shared/runtime-client-events'
 import type { AgentControlAction, AgentCursorEvent } from '../shared/agent-cursor'
+import type { FleetPulseSnapshot } from '../shared/fleet-pulse'
 
 /** Result of `window.api.agents.control` (main/agents/agent-presence-registry.ts). */
 export type AgentControlResult = {
@@ -980,6 +981,10 @@ export type AppApi = {
 
 export type PreloadApi = {
   app: AppApi
+  fleetPulse: {
+    get: () => Promise<FleetPulseSnapshot | null>
+    onUpdated: (callback: (snapshot: FleetPulseSnapshot | null) => void) => () => void
+  }
   window: {
     tearOffTerminal: (args: {
       tabId: string
